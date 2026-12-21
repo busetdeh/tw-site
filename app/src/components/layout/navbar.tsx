@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu, Search, ShoppingBag, X } from "lucide-react";
+import { Menu, Search, ShoppingBag, User, X } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-context";
 import { useCart } from "@/components/layout/cart-context";
 
 const NAV_LINKS = [
@@ -18,6 +19,8 @@ const NAV_LINKS = [
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { openCart, totalCount } = useCart();
+  const { user, profile, signOut } = useAuth();
+  const callsignLabel = profile?.callsign ? `@${profile.callsign}` : "Member Hub";
 
   return (
     <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur border-b border-outline">
@@ -77,12 +80,22 @@ export function Navbar() {
             )}
           </button>
 
-          <Link
-            href="/login"
-            className="hidden sm:inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors"
-          >
-            Join Free / Login
-          </Link>
+          {user ? (
+            <Link
+              href="/dashboard"
+              className="hidden sm:inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors"
+            >
+              <User className="w-3.5 h-3.5" />
+              {callsignLabel}
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="hidden sm:inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors"
+            >
+              Join Free / Login
+            </Link>
+          )}
 
           <button
             type="button"
@@ -122,13 +135,26 @@ export function Navbar() {
           >
             Admin Ops
           </Link>
-          <Link
-            href="/login"
-            onClick={() => setMobileOpen(false)}
-            className="mt-2 inline-flex items-center justify-center px-4 py-2.5 rounded border border-secondary text-on-surface text-xs font-semibold uppercase tracking-wider hover:bg-secondary hover:text-on-secondary transition-colors"
-          >
-            Join Free / Login
-          </Link>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                signOut();
+              }}
+              className="mt-2 inline-flex items-center justify-center px-4 py-2.5 rounded border border-primary text-primary text-xs font-semibold uppercase tracking-wider hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+            >
+              Logout ({callsignLabel})
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              onClick={() => setMobileOpen(false)}
+              className="mt-2 inline-flex items-center justify-center px-4 py-2.5 rounded border border-secondary text-on-surface text-xs font-semibold uppercase tracking-wider hover:bg-secondary hover:text-on-secondary transition-colors"
+            >
+              Join Free / Login
+            </Link>
+          )}
         </div>
       )}
     </header>

@@ -1,14 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Plus, Search } from "lucide-react";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { useCart } from "@/components/layout/cart-context";
 import { MARKETPLACE_ITEMS, type ListingType } from "@/data/mock-data";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
+import type { Product } from "@/types/database";
 
 const CATEGORIES: { label: string; value: "all" | ListingType }[] = [
   { label: "All", value: "all" },
@@ -17,15 +20,170 @@ const CATEGORIES: { label: string; value: "all" | ListingType }[] = [
   { label: "Streamer Gear Rental", value: "rental" },
 ];
 
+interface DisplayItem {
+  slug: string;
+  title: string;
+  listingType: ListingType;
+  condition: "New" | "Used";
+  sellerName: string;
+  originCity: string;
+  price: number;
+  image: string;
+  deposit?: number;
+  variants?: string[];
+}
+
+const FALLBACK_IMAGE: Record<ListingType, string> = {
+  official_merch: "/images/shop/image_1.png",
+  sparepart: "/images/shop/image_3.png",
+  rental: "/images/rental/image_1.png",
+};
+
 export default function ShopPage() {
   const [category, setCategory] = useState<"all" | ListingType>("all");
   const [condition, setCondition] = useState<"all" | "New" | "Used">("all");
   const [query, setQuery] = useState("");
+  const [liveItems, setLiveItems] = useState<DisplayItem[] | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "live" | "demo">(
+    isSupabaseConfigured() ? "connecting" : "demo"
+  );
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const { addItem } = useCart();
+
+  const fetchProducts = useCallback(async () => {
+    if (!isSupabaseConfigured()) {
+      setRealtimeStatus("demo");
+      return;
+    }
+
+    setIsRefreshing(true);
+    try {
+      const supabase = createClient();
+      const { data: products, error } = await supabase
+        .from("products")
+        .select("*")
+        .eq("moderation_status", "approved")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false });
+
+      if (error || !products) {
+        return;
+      }
+
+      if (products.length === 0) {
+        setLiveItems(null);
+        setLastSyncedAt(
+          new Date().toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        );
+        return;
+      }
+
+      const sellerIds = Array.from(
+        new Set((products as Product[]).map((p) => p.seller_id).filter(Boolean))
+      );
+      const sellerMap = new Map<string, { callsign: string; city_name: string | null }>();
+
+      if (sellerIds.length > 0) {
+        const { data: pilots } = await supabase
+          .from("public_pilots")
+          .select("id, callsign, city_name")
+          .in("id", sellerIds);
+
+        if (pilots) {
+          for (const p of pilots as {
+            id: string;
+            callsign: string;
+            city_name: string | null;
+          }[]) {
+            sellerMap.set(p.id, { callsign: p.callsign, city_name: p.city_name });
+          }
+        }
+      }
+
+      const mapped: DisplayItem[] = (products as Product[]).map((p) => {
+        const seller = sellerMap.get(p.seller_id);
+        return {
+          slug: p.slug,
+          title: p.name,
+          listingType: p.listing_type,
+          condition: p.condition === "used" ? "Used" : "New",
+          sellerName:
+            p.listing_type === "official_merch"
+              ? "Official TW"
+              : seller
+                ? `@${seller.callsign}`
+                : "TW Member",
+          originCity: p.origin_city_name || seller?.city_name || "Indonesia",
+          price: p.base_price,
+          deposit: p.deposit_amount > 0 ? p.deposit_amount : undefined,
+          image: p.images?.[0] || FALLBACK_IMAGE[p.listing_type],
+        };
+      });
+
+      setLiveItems(mapped);
+      setLastSyncedAt(
+        new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchProducts();
+
+    if (!isSupabaseConfigured()) return;
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel("marketplace-products-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "products" },
+        () => {
+          fetchProducts();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "product_variants" },
+        () => {
+          fetchProducts();
+        }
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          setRealtimeStatus("live");
+        }
+      });
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchProducts();
+      }
+    };
+    window.addEventListener("focus", handleVisibility);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      supabase.removeChannel(channel);
+      window.removeEventListener("focus", handleVisibility);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [fetchProducts]);
+
+  const sourceItems: DisplayItem[] = liveItems ?? MARKETPLACE_ITEMS;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return MARKETPLACE_ITEMS.filter((item) => {
+    return sourceItems.filter((item) => {
       if (category !== "all" && item.listingType !== category) return false;
       if (condition !== "all" && item.condition !== condition) return false;
       if (
@@ -38,7 +196,7 @@ export default function ShopPage() {
       }
       return true;
     });
-  }, [category, condition, query]);
+  }, [sourceItems, category, condition, query]);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -48,6 +206,39 @@ export default function ShopPage() {
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline pb-6">
           <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                <span
+                  className={cn(
+                    "w-1.5 h-1.5 rounded-full",
+                    realtimeStatus === "live"
+                      ? "bg-green-500 animate-pulse"
+                      : "bg-primary"
+                  )}
+                />
+                {realtimeStatus === "live"
+                  ? liveItems
+                    ? "Live Sync"
+                    : "Live Sync • Demo Catalog"
+                  : "Demo Catalog"}
+                {lastSyncedAt && (
+                  <span className="tabular-nums opacity-75">• {lastSyncedAt}</span>
+                )}
+              </span>
+              {isSupabaseConfigured() && (
+                <button
+                  type="button"
+                  onClick={fetchProducts}
+                  aria-label="Refresh marketplace"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface cursor-pointer"
+                >
+                  <RefreshCw
+                    className={cn("w-3 h-3", isRefreshing && "animate-spin")}
+                  />
+                  Refresh
+                </button>
+              )}
+            </div>
             <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
               MARKETPLACE &amp; RENTALS
             </h1>
@@ -133,6 +324,7 @@ export default function ShopPage() {
                       alt={item.title}
                       fill
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      unoptimized={item.image.startsWith("http")}
                       className="object-cover hover:scale-105 transition-transform duration-300"
                     />
                     <span

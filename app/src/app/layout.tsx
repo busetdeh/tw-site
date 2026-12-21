@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Barlow_Condensed, Inter } from "next/font/google";
+import { AuthProvider } from "@/components/auth/auth-context";
 import { CartProvider } from "@/components/layout/cart-context";
 import { CartDrawer } from "@/components/layout/cart-drawer";
 import "./globals.css";
@@ -35,10 +36,12 @@ export default function RootLayout({
       className={`dark ${barlowCondensed.variable} ${inter.variable}`}
     >
       <body className="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary min-h-screen flex flex-col">
-        <CartProvider>
-          {children}
-          <CartDrawer />
-        </CartProvider>
+        <AuthProvider>
+          <CartProvider>
+            {children}
+            <CartDrawer />
+          </CartProvider>
+        </AuthProvider>
       </body>
     </html>
   );

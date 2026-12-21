@@ -1,21 +1,74 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LayoutDashboard, QrCode, ReceiptText, Store, UserCog, Video } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  LayoutDashboard,
+  LogOut,
+  QrCode,
+  ReceiptText,
+  Store,
+  UserCog,
+  Video,
+} from "lucide-react";
+import { useAuth } from "@/components/auth/auth-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
 
-const ACTIVITY = [
-  { id: "ORD-2026-881", type: "order", item: "TW Carbon Pit Tee (L)", date: "18 Jan 2026", amount: 225000, status: "Shipped" },
+const DEMO_ACTIVITY = [
+  { id: "TW-2026-0891", type: "order", item: "TW Carbon Pit Tee (L)", date: "18 Jan 2026", amount: 225000, status: "Shipped" },
   { id: "ORD-2026-864", type: "order", item: "SpeedyBee F405 V4 Stack", date: "12 Jan 2026", amount: 1050000, status: "Completed" },
   { id: "RNT-2026-041", type: "rental", item: "Ground Station Streamer Pack (3d)", date: "24–27 Jan 2026", amount: 650000, status: "Reserved" },
 ];
 
 export default function MemberDashboardPage() {
+  const router = useRouter();
+  const { user, profile, loading, signOut } = useAuth();
   const [filter, setFilter] = useState<"all" | "order" | "rental">("all");
-  const rows = filter === "all" ? ACTIVITY : ACTIVITY.filter((a) => a.type === filter);
+  const [rigCount, setRigCount] = useState<number | null>(null);
+  const [listingCount, setListingCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!user || !isSupabaseConfigured()) return;
+    const supabase = createClient();
+
+    Promise.all([
+      supabase
+        .from("pilot_rigs")
+        .select("id", { count: "exact", head: true })
+        .eq("pilot_id", user.id),
+      supabase
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("seller_id", user.id),
+    ]).then(([rigsRes, prodsRes]) => {
+      setRigCount(rigsRes.count ?? 0);
+      setListingCount(prodsRes.count ?? 0);
+    });
+  }, [user]);
+
+  const rows =
+    filter === "all"
+      ? DEMO_ACTIVITY
+      : DEMO_ACTIVITY.filter((a) => a.type === filter);
+
+  const displayCallsign = profile?.callsign
+    ? `@${profile.callsign.toUpperCase()}`
+    : "@VORTEXFPV";
+  const displayMeta = profile
+    ? `${profile.full_name || user?.email || "Pilot"} • ${profile.city_name || "Belum atur kota"} • ${profile.specialty || "FPV Pilot"}`
+    : "Rama Pratama • Bandung • Freestyle Pilot";
+  const displayId = user ? `TW-${user.id.slice(0, 8).toUpperCase()}` : "TW-2026-042";
+
+  const handleSignOut = async () => {
+    await signOut();
+    router.push("/login");
+    router.refresh();
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -44,41 +97,78 @@ export default function MemberDashboardPage() {
             <Video className="w-4 h-4" />
             Streamer Rentals
           </Link>
+          {user && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="mt-2 flex items-center gap-2.5 px-4 py-2.5 rounded text-sm text-primary hover:bg-surface-container cursor-pointer text-left"
+            >
+              <LogOut className="w-4 h-4" />
+              Logout
+            </button>
+          )}
         </aside>
 
         {/* Main Content */}
         <div className="lg:col-span-9 flex flex-col gap-6">
+          {!loading && !user && isSupabaseConfigured() && (
+            <div className="rounded-md bg-surface-container border border-primary/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-sm text-on-surface">
+                Mode preview aktif. Masuk dengan akunmu untuk memuat profil, rig, dan riwayat transaksi asli dari Supabase.
+              </p>
+              <Link
+                href="/login?next=/dashboard"
+                className="px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider shrink-0 w-fit"
+              >
+                Login / Daftar Gratis
+              </Link>
+            </div>
+          )}
+
           {/* Digital Member Card */}
           <section className="relative overflow-hidden rounded-md bg-surface-deep border border-outline-strong p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2 py-0.5 rounded-sm bg-primary text-on-primary text-[11px] font-bold uppercase tracking-wider">
-                  Free Community Member
+                  {profile?.role === "admin"
+                    ? "Admin Squadron"
+                    : "Free Community Member"}
                 </span>
-                <span className="text-xs text-on-surface-muted tabular-nums">ID: TW-2026-042</span>
+                <span className="text-xs text-on-surface-muted tabular-nums">
+                  ID: {displayId}
+                </span>
               </div>
               <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
-                @VORTEXFPV
+                {displayCallsign}
               </h1>
-              <p className="text-sm text-on-surface-muted">
-                Rama Pratama • Bandung • Freestyle Pilot
-              </p>
+              <p className="text-sm text-on-surface-muted">{displayMeta}</p>
             </div>
             <div className="w-28 h-28 rounded bg-white text-black flex flex-col items-center justify-center gap-1 shrink-0 p-2">
               <QrCode className="w-20 h-20" />
-              <span className="text-[9px] font-bold uppercase tracking-wider">Check-In QR</span>
+              <span className="text-[9px] font-bold uppercase tracking-wider">
+                Check-In QR
+              </span>
             </div>
           </section>
 
           {/* Quick Stats */}
           <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { label: "Registered Rigs", value: "2" },
-              { label: "Items Listed", value: "3" },
-              { label: "Active Orders", value: "2" },
-              { label: "Pending Payout", value: "Rp 427k" },
+              {
+                label: "Registered Rigs",
+                value: user ? String(rigCount ?? 0) : "2",
+              },
+              {
+                label: "Items Listed",
+                value: user ? String(listingCount ?? 0) : "3",
+              },
+              { label: "Active Orders", value: user ? "0" : "2" },
+              { label: "Pending Payout", value: user ? "Rp 0" : "Rp 427k" },
             ].map((s) => (
-              <div key={s.label} className="rounded-md bg-surface-container border border-outline p-4">
+              <div
+                key={s.label}
+                className="rounded-md bg-surface-container border border-outline p-4"
+              >
                 <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
                   {s.label}
                 </p>
@@ -129,13 +219,22 @@ export default function MemberDashboardPage() {
                   {rows.map((r) => (
                     <tr key={r.id}>
                       <td className="py-3 pr-4 font-mono text-xs text-on-surface-muted">
-                        <Link href={`/orders/status/${r.id}`} className="hover:text-primary underline-offset-2 hover:underline">
+                        <Link
+                          href={`/orders/status/${r.id}`}
+                          className="hover:text-primary underline-offset-2 hover:underline"
+                        >
                           {r.id}
                         </Link>
                       </td>
-                      <td className="py-3 pr-4 text-on-surface font-medium">{r.item}</td>
-                      <td className="py-3 pr-4 text-on-surface-muted whitespace-nowrap">{r.date}</td>
-                      <td className="py-3 pr-4 tabular-nums">{formatRupiah(r.amount)}</td>
+                      <td className="py-3 pr-4 text-on-surface font-medium">
+                        {r.item}
+                      </td>
+                      <td className="py-3 pr-4 text-on-surface-muted whitespace-nowrap">
+                        {r.date}
+                      </td>
+                      <td className="py-3 pr-4 tabular-nums">
+                        {formatRupiah(r.amount)}
+                      </td>
                       <td className="py-3">
                         <span className="px-2 py-0.5 rounded-sm bg-tertiary border border-outline-strong text-xs font-semibold uppercase">
                           {r.status}

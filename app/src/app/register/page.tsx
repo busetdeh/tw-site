@@ -2,12 +2,90 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, UserPlus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Loader2, UserPlus } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export default function RegisterPage() {
-  const [submitted, setSubmitted] = useState(false);
+  const router = useRouter();
+  const [callsign, setCallsign] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [cityName, setCityName] = useState("");
+  const [specialty, setSpecialty] = useState("Freestyle");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [submittedMode, setSubmittedMode] = useState<"none" | "confirm" | "ready">("none");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    const cleanCallsign = callsign.trim().replace(/^@/, "");
+    if (cleanCallsign.length < 3) {
+      setError("Callsign minimal 3 karakter.");
+      return;
+    }
+
+    if (password.length < 6) {
+      setError("Password minimal 6 karakter.");
+      return;
+    }
+
+    if (!isSupabaseConfigured()) {
+      setSubmittedMode("ready");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          data: {
+            callsign: cleanCallsign,
+            full_name: fullName.trim(),
+          },
+        },
+      });
+
+      if (signUpError) {
+        setError(signUpError.message);
+        return;
+      }
+
+      if (data.session && data.user) {
+        await supabase
+          .from("profiles")
+          .update({
+            callsign: cleanCallsign.toLowerCase(),
+            full_name: fullName.trim(),
+            whatsapp: whatsapp.trim(),
+            city_name: cityName.trim(),
+            specialty,
+          })
+          .eq("id", data.user.id);
+
+        router.push("/dashboard");
+        router.refresh();
+        return;
+      }
+
+      setSubmittedMode("confirm");
+    } catch {
+      setError("Terjadi kendala koneksi. Silakan coba lagi.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -26,56 +104,94 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          {submitted ? (
+          {submittedMode !== "none" ? (
             <div className="p-6 rounded-md bg-surface border border-success/40 flex flex-col items-center text-center gap-3">
               <CheckCircle2 className="w-10 h-10 text-green-500" />
-              <h2 className="font-headline text-headline-md uppercase">Welcome to the Squadron</h2>
+              <h2 className="font-headline text-headline-md uppercase">
+                Welcome to the Squadron
+              </h2>
               <p className="text-sm text-on-surface-muted">
-                Your free membership request is registered. Head to your Member Hub to view your Digital Member Card.
+                {submittedMode === "confirm"
+                  ? `Kami sudah mengirim link konfirmasi ke ${email}. Buka email tersebut untuk mengaktifkan akun @${callsign.replace(/^@/, "")}, lalu masuk ke Member Hub.`
+                  : "Akun member gratis kamu sudah aktif. Buka Member Hub untuk melihat Digital Member Card."}
               </p>
               <Link
-                href="/dashboard"
+                href={submittedMode === "confirm" ? "/login" : "/dashboard"}
                 className="mt-2 px-5 py-2.5 rounded bg-primary text-on-primary text-xs font-semibold uppercase tracking-wider"
               >
-                Open Member Hub
+                {submittedMode === "confirm" ? "Go to Login" : "Open Member Hub"}
               </Link>
             </div>
           ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setSubmitted(true);
-              }}
-              className="flex flex-col gap-4"
-            >
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
                   Unique Pilot Callsign
-                  <input required type="text" placeholder="VORTEXFPV" className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0" />
+                  <input
+                    required
+                    type="text"
+                    value={callsign}
+                    onChange={(e) => setCallsign(e.target.value)}
+                    placeholder="VORTEXFPV"
+                    className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
+                  />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
                   Full Name
-                  <input required type="text" placeholder="Rama Pratama" className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0" />
+                  <input
+                    required
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Rama Pratama"
+                    className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
+                  />
                 </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
                   Email
-                  <input required type="email" placeholder="pilot@domain.com" className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0" />
+                  <input
+                    required
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="pilot@domain.com"
+                    className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
+                  />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
                   WhatsApp Number
-                  <input required type="tel" placeholder="0812xxxxxxxx" className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0" />
+                  <input
+                    required
+                    type="tel"
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    placeholder="0812xxxxxxxx"
+                    className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
+                  />
                 </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
                   Origin City (for Seller Shipping)
-                  <input required type="text" placeholder="Bandung" className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0" />
+                  <input
+                    required
+                    type="text"
+                    value={cityName}
+                    onChange={(e) => setCityName(e.target.value)}
+                    placeholder="Bandung"
+                    className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
+                  />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
                   Flying Specialty
-                  <select className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0">
+                  <select
+                    value={specialty}
+                    onChange={(e) => setSpecialty(e.target.value)}
+                    className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
+                  >
                     <option>Freestyle</option>
                     <option>Racing</option>
                     <option>Cinelifter</option>
@@ -85,15 +201,42 @@ export default function RegisterPage() {
               </div>
               <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
                 Password
-                <input required type="password" placeholder="Create a strong password" className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0" />
+                <input
+                  required
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Create a strong password (min. 6 chars)"
+                  className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
+                />
               </label>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="p-3 rounded bg-surface border border-primary/60 text-sm text-primary"
+                >
+                  {error}
+                </div>
+              )}
 
               <button
                 type="submit"
-                className="mt-2 w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold uppercase tracking-wider cursor-pointer"
+                disabled={loading}
+                className="mt-2 w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary text-sm font-semibold uppercase tracking-wider cursor-pointer"
               >
-                <UserPlus className="w-4 h-4" />
-                Create Free Account
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Creating Account...
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="w-4 h-4" />
+                    Create Free Account
+                  </>
+                )}
               </button>
             </form>
           )}

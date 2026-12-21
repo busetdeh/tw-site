@@ -765,3 +765,49 @@ create policy "payout_proofs_admin_all" on storage.objects
   for all to authenticated
   using (bucket_id = 'payout-proofs' and public.is_admin())
   with check (bucket_id = 'payout-proofs' and public.is_admin());
+
+-- ============================================================================
+-- EXPLICIT GRANTS (wajib untuk project Supabase terbaru)
+-- ============================================================================
+grant usage on schema public to anon, authenticated;
+
+-- Public read tables (RLS tetap aktif membatasi baris yang boleh dibaca)
+grant select on public.public_pilots to anon, authenticated;
+grant select on public.platform_settings to anon, authenticated;
+grant select on public.products to anon, authenticated;
+grant select on public.product_variants to anon, authenticated;
+grant select on public.pilot_rigs to anon, authenticated;
+grant select on public.events to anon, authenticated;
+grant select on public.fly_spots to anon, authenticated;
+grant select on public.gallery_items to anon, authenticated;
+
+-- Authenticated user privileges (dibatasi ketat oleh RLS per user_id / role)
+grant select, update on public.profiles to authenticated;
+grant insert, update, delete on public.pilot_rigs to authenticated;
+grant insert, update, delete on public.products to authenticated;
+grant insert, update, delete on public.product_variants to authenticated;
+grant select on public.orders to authenticated;
+grant select, update on public.sub_orders to authenticated;
+grant select on public.order_items to authenticated;
+grant select on public.rental_bookings to authenticated;
+grant select on public.seller_payouts to authenticated;
+grant select, insert on public.event_registrations to authenticated;
+grant insert on public.gallery_items to authenticated;
+grant select, insert, update, delete on public.repair_bookings to authenticated;
+grant select, insert, update, delete on public.platform_settings to authenticated;
+grant select, insert, update, delete on public.events to authenticated;
+grant select, insert, update, delete on public.fly_spots to authenticated;
+grant select, insert, update, delete on public.shipping_rate_cache to authenticated;
+grant execute on function public.is_admin() to anon, authenticated;
+grant execute on function public.calculate_platform_fee(integer) to anon, authenticated;
+
+-- ============================================================================
+-- REALTIME PUBLICATION (auto-refresh marketplace products & variants)
+-- ============================================================================
+do $$ begin
+  alter publication supabase_realtime add table public.products;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter publication supabase_realtime add table public.product_variants;
+exception when duplicate_object then null; end $$;

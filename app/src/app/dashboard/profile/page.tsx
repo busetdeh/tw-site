@@ -1,26 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
+  Camera,
   LayoutDashboard,
+  Loader2,
   ReceiptText,
   Store,
   UserCog,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { uploadUserImage } from "@/lib/supabase/storage";
+import type { PayoutBankAccount, PilotRig } from "@/types/database";
 
-interface PayoutAccount {
-  id: string;
-  bank: string;
-  number: string;
-  holder: string;
-  isPrimary?: boolean;
-}
-
-interface DroneRig {
+interface DisplayRig {
   id: string;
   name: string;
   classLabel: string;
@@ -28,23 +27,23 @@ interface DroneRig {
   isPrimary?: boolean;
 }
 
-const INITIAL_PAYOUTS: PayoutAccount[] = [
+const DEMO_PAYOUTS: PayoutBankAccount[] = [
   {
     id: "pay-1",
     bank: "BCA (Bank Central Asia)",
-    number: "5420 •••• 8821",
-    holder: "Raka Pratama",
-    isPrimary: true,
+    account_number: "5420 •••• 8821",
+    account_holder: "Raka Pratama",
+    is_primary: true,
   },
   {
     id: "pay-2",
     bank: "Bank Mandiri",
-    number: "1240 •••• 4410",
-    holder: "Raka Pratama",
+    account_number: "1240 •••• 4410",
+    account_holder: "Raka Pratama",
   },
 ];
 
-const INITIAL_RIGS: DroneRig[] = [
+const DEMO_RIGS: DisplayRig[] = [
   {
     id: "rig-1",
     name: 'ImpulseRC Apex 5" Freestyle',
@@ -66,83 +65,253 @@ const INITIAL_RIGS: DroneRig[] = [
   },
 ];
 
+function maskAccountNumber(num: string): string {
+  const clean = num.trim();
+  return clean.length > 4
+    ? `${clean.slice(0, 4)} •••• ${clean.slice(-4)}`
+    : clean;
+}
+
 export default function MemberProfileSettingsPage() {
+  const { user, profile, loading, refreshProfile } = useAuth();
   const [toast, setToast] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   // Profile form state
   const [callsign, setCallsign] = useState("@VortexFPV");
   const [fullName, setFullName] = useState("Raka Pratama");
   const [city, setCity] = useState("Jakarta Selatan");
+  const [whatsapp, setWhatsapp] = useState("");
   const [social, setSocial] = useState("instagram.com/vortexfpv.id");
   const [bio, setBio] = useState(
     "5-inch Bando Freestyle & Spec Class Racer. Terbang di PIK 2 dan TW Basecamp Jaksel."
   );
+  const [avatarUrl, setAvatarUrl] = useState("/images/profile/image_1.png");
 
   // Payout accounts state
-  const [payouts, setPayouts] = useState<PayoutAccount[]>(INITIAL_PAYOUTS);
+  const [payouts, setPayouts] = useState<PayoutBankAccount[]>(DEMO_PAYOUTS);
   const [payBank, setPayBank] = useState("BCA");
   const [payNum, setPayNum] = useState("");
   const [payHolder, setPayHolder] = useState("");
 
   // Rigs state
-  const [rigs, setRigs] = useState<DroneRig[]>(INITIAL_RIGS);
+  const [rigs, setRigs] = useState<DisplayRig[]>(DEMO_RIGS);
   const [rigName, setRigName] = useState("");
   const [rigClass, setRigClass] = useState("FREESTYLE");
   const [rigSpecs, setRigSpecs] = useState("");
 
   const showToast = (msg: string) => {
+    setErrorMsg(null);
     setToast(msg);
-    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2400);
+    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2500);
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  // Load live profile & rigs from Supabase when logged in
+  useEffect(() => {
+    if (!user || !profile || !isSupabaseConfigured()) return;
+    setCallsign(`@${profile.callsign}`);
+    setFullName(profile.full_name || "");
+    setCity(profile.city_name || "Jakarta Selatan");
+    setWhatsapp(profile.whatsapp || "");
+    setSocial(profile.socials?.instagram || "");
+    setBio(profile.bio || "");
+    if (profile.avatar_url) setAvatarUrl(profile.avatar_url);
+    setPayouts(
+      Array.isArray(profile.payout_bank_info) ? profile.payout_bank_info : []
+    );
+
+    const supabase = createClient();
+    supabase
+      .from("pilot_rigs")
+      .select("*")
+      .eq("pilot_id", user.id)
+      .order("created_at", { ascending: false })
+      .then(({ data }) => {
+        if (!data) return;
+        setRigs(
+          (data as PilotRig[]).map((r) => ({
+            id: r.id,
+            name: r.name,
+            classLabel: r.category.toUpperCase(),
+            specs:
+              r.specs_summary ||
+              [r.motors, r.vtx_system, r.fc_esc].filter(Boolean).join(" • ") ||
+              "-",
+            isPrimary: r.is_primary,
+          }))
+        );
+      });
+  }, [user, profile]);
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user || !isSupabaseConfigured()) return;
+    setUploadingAvatar(true);
+    setErrorMsg(null);
+    try {
+      const { publicUrl } = await uploadUserImage("avatars", user.id, file, {
+        maxWidth: 512,
+        quality: 0.85,
+      });
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("profiles")
+        .update({ avatar_url: publicUrl })
+        .eq("id", user.id);
+      if (error) throw error;
+      setAvatarUrl(publicUrl);
+      await refreshProfile();
+      showToast("Foto Profil Diperbarui");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal mengunggah foto.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    showToast("Profil Pilot Tersimpan");
+    if (!user || !isSupabaseConfigured()) {
+      showToast("Profil Pilot Tersimpan (Demo)");
+      return;
+    }
+
+    setSavingProfile(true);
+    setErrorMsg(null);
+    try {
+      const supabase = createClient();
+      const cleanCallsign = callsign.trim().replace(/^@/, "").toLowerCase();
+      const { error } = await supabase
+        .from("profiles")
+        .update({
+          callsign: cleanCallsign,
+          full_name: fullName.trim(),
+          city_name: city,
+          whatsapp: whatsapp.trim() || null,
+          bio: bio.trim() || null,
+          socials: { ...(profile?.socials ?? {}), instagram: social.trim() },
+        })
+        .eq("id", user.id);
+
+      if (error) throw error;
+      await refreshProfile();
+      showToast("Profil Pilot Tersimpan");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menyimpan profil.");
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
-  const handleAddPayout = (e: React.FormEvent) => {
+  const handleAddPayout = async (e: React.FormEvent) => {
     e.preventDefault();
     const num = payNum.trim();
     const holder = payHolder.trim();
     if (!num || !holder) return;
-    const masked =
-      num.length > 4 ? `${num.slice(0, 4)} •••• ${num.slice(-4)}` : num;
-    setPayouts((prev) => [
-      ...prev,
-      {
-        id: `pay-${Date.now()}`,
-        bank: payBank,
-        number: masked,
-        holder,
-      },
-    ]);
-    setPayNum("");
-    setPayHolder("");
-    showToast("Rekening Payout Ditambahkan");
+
+    const newAcc: PayoutBankAccount = {
+      id: `pay-${Date.now()}`,
+      bank: payBank,
+      account_number: maskAccountNumber(num),
+      account_holder: holder,
+      is_primary: payouts.length === 0,
+    };
+    const nextList = [...payouts, newAcc];
+
+    if (!user || !isSupabaseConfigured()) {
+      setPayouts(nextList);
+      setPayNum("");
+      setPayHolder("");
+      showToast("Rekening Payout Ditambahkan (Demo)");
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("profiles")
+        .update({ payout_bank_info: nextList })
+        .eq("id", user.id);
+      if (error) throw error;
+      setPayouts(nextList);
+      setPayNum("");
+      setPayHolder("");
+      await refreshProfile();
+      showToast("Rekening Payout Tersimpan");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menambah rekening.");
+    }
   };
 
-  const handleAddRig = (e: React.FormEvent) => {
+  const handleAddRig = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = rigName.trim();
     const specs = rigSpecs.trim();
     if (!name || !specs) return;
-    setRigs((prev) => [
-      ...prev,
-      {
-        id: `rig-${Date.now()}`,
-        name,
-        classLabel: rigClass,
-        specs,
-      },
-    ]);
-    setRigName("");
-    setRigSpecs("");
-    showToast("Rig FPV Ditambahkan");
+
+    if (!user || !isSupabaseConfigured()) {
+      setRigs((prev) => [
+        ...prev,
+        { id: `rig-${Date.now()}`, name, classLabel: rigClass, specs },
+      ]);
+      setRigName("");
+      setRigSpecs("");
+      showToast("Rig FPV Ditambahkan (Demo)");
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("pilot_rigs")
+        .insert({
+          pilot_id: user.id,
+          name,
+          category: rigClass,
+          specs_summary: specs,
+          is_primary: rigs.length === 0,
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+
+      const created = data as PilotRig;
+      setRigs((prev) => [
+        {
+          id: created.id,
+          name: created.name,
+          classLabel: created.category.toUpperCase(),
+          specs: created.specs_summary || specs,
+          isPrimary: created.is_primary,
+        },
+        ...prev,
+      ]);
+      setRigName("");
+      setRigSpecs("");
+      showToast("Rig FPV Tersimpan");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menambah rig.");
+    }
   };
 
-  const handleRemoveRig = (id: string) => {
-    setRigs((prev) => prev.filter((r) => r.id !== id));
-    showToast("Rig Dihapus");
+  const handleRemoveRig = async (id: string) => {
+    if (!user || !isSupabaseConfigured()) {
+      setRigs((prev) => prev.filter((r) => r.id !== id));
+      showToast("Rig Dihapus (Demo)");
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.from("pilot_rigs").delete().eq("id", id);
+      if (error) throw error;
+      setRigs((prev) => prev.filter((r) => r.id !== id));
+      showToast("Rig Dihapus");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus rig.");
+    }
   };
 
   return (
@@ -200,6 +369,20 @@ export default function MemberProfileSettingsPage() {
 
           {/* Right 9 Columns */}
           <div className="lg:col-span-9 flex flex-col gap-8">
+            {!loading && !user && isSupabaseConfigured() && (
+              <div className="rounded-md bg-surface-container border border-primary/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-sm text-on-surface">
+                  Masuk dulu untuk menyimpan perubahan profil, rekening payout, dan daftar rig langsung ke Supabase.
+                </p>
+                <Link
+                  href="/login?next=/dashboard/profile"
+                  className="px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider shrink-0 w-fit"
+                >
+                  Login
+                </Link>
+              </div>
+            )}
+
             {/* Page Header */}
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-outline pb-6">
               <div className="flex flex-col gap-1">
@@ -218,6 +401,15 @@ export default function MemberProfileSettingsPage() {
               )}
             </div>
 
+            {errorMsg && (
+              <div
+                role="alert"
+                className="p-3 rounded bg-surface-container border border-primary/60 text-sm text-primary"
+              >
+                {errorMsg}
+              </div>
+            )}
+
             {/* 1. Edit Profil Pilot */}
             <section
               aria-label="Edit Profil Pilot"
@@ -225,14 +417,33 @@ export default function MemberProfileSettingsPage() {
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-outline pb-4">
                 <div className="flex items-center gap-4">
-                  <div className="relative w-16 h-16 rounded-md overflow-hidden border border-outline-strong shrink-0 bg-surface-deep">
+                  <div className="relative w-16 h-16 rounded-md overflow-hidden border border-outline-strong shrink-0 bg-surface-deep group">
                     <Image
-                      src="/images/profile/image_1.png"
-                      alt="@VortexFPV"
+                      src={avatarUrl}
+                      alt={callsign}
                       fill
                       sizes="64px"
+                      unoptimized={avatarUrl.startsWith("http")}
                       className="object-cover"
                     />
+                    {user && (
+                      <label
+                        title="Upload avatar (auto WebP)"
+                        className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center cursor-pointer transition-opacity"
+                      >
+                        {uploadingAvatar ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-white" />
+                        ) : (
+                          <Camera className="w-4 h-4 text-white" />
+                        )}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleAvatarChange}
+                          className="sr-only"
+                        />
+                      </label>
+                    )}
                   </div>
                   <div className="flex flex-col gap-0.5">
                     <h2 className="font-headline text-headline-md uppercase text-on-surface">
@@ -244,7 +455,7 @@ export default function MemberProfileSettingsPage() {
                   </div>
                 </div>
                 <span className="px-2 py-1 rounded-sm bg-surface border border-outline-strong text-on-surface font-label text-label-sm uppercase w-fit tabular-nums">
-                  TW-ID #0412
+                  {user ? `TW-${user.id.slice(0, 6).toUpperCase()}` : "TW-ID #0412"}
                 </span>
               </div>
 
@@ -301,6 +512,7 @@ export default function MemberProfileSettingsPage() {
                     <option value="Jakarta Utara">Jakarta Utara</option>
                     <option value="Bandung">Bandung</option>
                     <option value="Surabaya">Surabaya</option>
+                    <option value="Yogyakarta">Yogyakarta</option>
                   </select>
                 </div>
 
@@ -317,6 +529,23 @@ export default function MemberProfileSettingsPage() {
                     value={social}
                     onChange={(e) => setSocial(e.target.value)}
                     className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                </div>
+
+                <div className="md:col-span-2 flex flex-col gap-1">
+                  <label
+                    htmlFor="prof-wa"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Nomor WhatsApp Aktif (Wajib untuk Penjual)
+                  </label>
+                  <input
+                    id="prof-wa"
+                    type="tel"
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    placeholder="0812xxxxxxxx"
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2 tabular-nums"
                   />
                 </div>
 
@@ -339,8 +568,10 @@ export default function MemberProfileSettingsPage() {
                 <div className="md:col-span-2 flex justify-end pt-1">
                   <button
                     type="submit"
-                    className="px-6 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer"
+                    disabled={savingProfile}
+                    className="inline-flex items-center gap-2 px-6 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer"
                   >
+                    {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
                     Simpan Profil
                   </button>
                 </div>
@@ -362,42 +593,48 @@ export default function MemberProfileSettingsPage() {
                   </p>
                 </div>
                 <span className="px-2 py-1 rounded-sm bg-secondary text-on-secondary font-label text-label-sm uppercase w-fit">
-                  KYC VERIFIED
+                  {profile?.is_seller_verified ? "KYC VERIFIED" : "READY"}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {payouts.map((acc) => (
-                  <div
-                    key={acc.id}
-                    className={`bg-surface-deep rounded-md p-4 flex flex-col justify-between gap-2 border ${
-                      acc.isPrimary ? "border-secondary" : "border-outline"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-label text-label-md uppercase text-on-surface">
-                        {acc.bank}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm uppercase ${
-                          acc.isPrimary
-                            ? "bg-secondary text-on-secondary"
-                            : "bg-tertiary text-on-tertiary border border-outline-strong"
-                        }`}
-                      >
-                        {acc.isPrimary ? "UTAMA" : "CADANGAN"}
-                      </span>
+                {payouts.length === 0 ? (
+                  <p className="md:col-span-2 text-body-sm text-on-surface-muted">
+                    Belum ada rekening payout tersimpan. Tambahkan di bawah.
+                  </p>
+                ) : (
+                  payouts.map((acc) => (
+                    <div
+                      key={acc.id}
+                      className={`bg-surface-deep rounded-md p-4 flex flex-col justify-between gap-2 border ${
+                        acc.is_primary ? "border-secondary" : "border-outline"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-label text-label-md uppercase text-on-surface">
+                          {acc.bank}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm uppercase ${
+                            acc.is_primary
+                              ? "bg-secondary text-on-secondary"
+                              : "bg-tertiary text-on-tertiary border border-outline-strong"
+                          }`}
+                        >
+                          {acc.is_primary ? "UTAMA" : "CADANGAN"}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-title text-title-lg text-on-surface tabular-nums">
+                          {acc.account_number}
+                        </span>
+                        <span className="font-body text-body-sm text-on-surface-muted">
+                          a.n. {acc.account_holder}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-title text-title-lg text-on-surface tabular-nums">
-                        {acc.number}
-                      </span>
-                      <span className="font-body text-body-sm text-on-surface-muted">
-                        a.n. {acc.holder}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
 
               <form
