@@ -1,0 +1,156 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { LayoutDashboard, QrCode, ReceiptText, Store, UserCog, Video } from "lucide-react";
+import { Navbar } from "@/components/layout/navbar";
+import { Footer } from "@/components/layout/footer";
+import { cn, formatRupiah } from "@/lib/utils";
+
+const ACTIVITY = [
+  { id: "ORD-2026-881", type: "order", item: "TW Carbon Pit Tee (L)", date: "18 Jan 2026", amount: 225000, status: "Shipped" },
+  { id: "ORD-2026-864", type: "order", item: "SpeedyBee F405 V4 Stack", date: "12 Jan 2026", amount: 1050000, status: "Completed" },
+  { id: "RNT-2026-041", type: "rental", item: "Ground Station Streamer Pack (3d)", date: "24–27 Jan 2026", amount: 650000, status: "Reserved" },
+];
+
+export default function MemberDashboardPage() {
+  const [filter, setFilter] = useState<"all" | "order" | "rental">("all");
+  const rows = filter === "all" ? ACTIVITY : ACTIVITY.filter((a) => a.type === filter);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-surface">
+      <Navbar />
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Sidebar */}
+        <aside className="lg:col-span-3 flex flex-col gap-1">
+          <Link href="/dashboard" className="flex items-center gap-2.5 px-4 py-2.5 rounded bg-surface-container border-l-2 border-primary text-sm font-semibold text-on-surface">
+            <LayoutDashboard className="w-4 h-4 text-primary" />
+            Overview &amp; Orders
+          </Link>
+          <Link href="/orders/status/TW-2026-0891" className="flex items-center gap-2.5 px-4 py-2.5 rounded text-sm text-on-surface-muted hover:text-on-surface hover:bg-surface-container">
+            <ReceiptText className="w-4 h-4" />
+            Order Receipts
+          </Link>
+          <Link href="/dashboard/profile" className="flex items-center gap-2.5 px-4 py-2.5 rounded text-sm text-on-surface-muted hover:text-on-surface hover:bg-surface-container">
+            <UserCog className="w-4 h-4" />
+            Profil, Payout &amp; Rigs
+          </Link>
+          <Link href="/dashboard/selling" className="flex items-center gap-2.5 px-4 py-2.5 rounded text-sm text-on-surface-muted hover:text-on-surface hover:bg-surface-container">
+            <Store className="w-4 h-4" />
+            Selling Hub (Lapak)
+          </Link>
+          <Link href="/rentals" className="flex items-center gap-2.5 px-4 py-2.5 rounded text-sm text-on-surface-muted hover:text-on-surface hover:bg-surface-container">
+            <Video className="w-4 h-4" />
+            Streamer Rentals
+          </Link>
+        </aside>
+
+        {/* Main Content */}
+        <div className="lg:col-span-9 flex flex-col gap-6">
+          {/* Digital Member Card */}
+          <section className="relative overflow-hidden rounded-md bg-surface-deep border border-outline-strong p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-sm bg-primary text-on-primary text-[11px] font-bold uppercase tracking-wider">
+                  Free Community Member
+                </span>
+                <span className="text-xs text-on-surface-muted tabular-nums">ID: TW-2026-042</span>
+              </div>
+              <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
+                @VORTEXFPV
+              </h1>
+              <p className="text-sm text-on-surface-muted">
+                Rama Pratama • Bandung • Freestyle Pilot
+              </p>
+            </div>
+            <div className="w-28 h-28 rounded bg-white text-black flex flex-col items-center justify-center gap-1 shrink-0 p-2">
+              <QrCode className="w-20 h-20" />
+              <span className="text-[9px] font-bold uppercase tracking-wider">Check-In QR</span>
+            </div>
+          </section>
+
+          {/* Quick Stats */}
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { label: "Registered Rigs", value: "2" },
+              { label: "Items Listed", value: "3" },
+              { label: "Active Orders", value: "2" },
+              { label: "Pending Payout", value: "Rp 427k" },
+            ].map((s) => (
+              <div key={s.label} className="rounded-md bg-surface-container border border-outline p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
+                  {s.label}
+                </p>
+                <p className="font-headline text-headline-lg text-on-surface tabular-nums mt-1">
+                  {s.value}
+                </p>
+              </div>
+            ))}
+          </section>
+
+          {/* Activity Table */}
+          <section className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-headline text-headline-sm uppercase text-on-surface">
+                Purchases &amp; Rentals
+              </h2>
+              <div className="flex gap-2">
+                {(["all", "order", "rental"] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFilter(f)}
+                    className={cn(
+                      "px-3 py-1 rounded text-xs font-semibold uppercase cursor-pointer",
+                      filter === f
+                        ? "bg-primary text-on-primary"
+                        : "bg-surface border border-outline text-on-surface-muted"
+                    )}
+                  >
+                    {f === "all" ? "All" : f === "order" ? "Purchases" : "Rentals"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs uppercase text-on-surface-muted border-b border-outline">
+                  <tr>
+                    <th className="py-2.5 pr-4">Ref</th>
+                    <th className="py-2.5 pr-4">Item</th>
+                    <th className="py-2.5 pr-4">Date</th>
+                    <th className="py-2.5 pr-4">Total</th>
+                    <th className="py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline">
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="py-3 pr-4 font-mono text-xs text-on-surface-muted">
+                        <Link href={`/orders/status/${r.id}`} className="hover:text-primary underline-offset-2 hover:underline">
+                          {r.id}
+                        </Link>
+                      </td>
+                      <td className="py-3 pr-4 text-on-surface font-medium">{r.item}</td>
+                      <td className="py-3 pr-4 text-on-surface-muted whitespace-nowrap">{r.date}</td>
+                      <td className="py-3 pr-4 tabular-nums">{formatRupiah(r.amount)}</td>
+                      <td className="py-3">
+                        <span className="px-2 py-0.5 rounded-sm bg-tertiary border border-outline-strong text-xs font-semibold uppercase">
+                          {r.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

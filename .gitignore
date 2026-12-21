@@ -1,0 +1,32 @@
+# Non-app design exports, archives & docs
+/PRD/
+/stitch_project_workspace_assistant/
+/stitch_project_workspace_assistant 2/
+/stitch_project_workspace_assistant 3/
+*.zip
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Dependencies & Build Artifacts
+node_modules/
+.next/
+out/
+build/
+coverage/
+.vercel/
+*.tsbuildinfo
+
+# Environment & Secrets
+.env*
+!.env.example
+*.pem
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
