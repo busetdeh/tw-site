@@ -61,13 +61,35 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isAdmin || !isSupabaseConfigured()) return;
     const supabase = createClient();
-    supabase
-      .from("products")
-      .select("id", { count: "exact", head: true })
-      .eq("moderation_status", "pending_review")
-      .then(({ count }) => {
-        setPendingCount(count ?? 0);
-      });
+
+    const fetchPendingCount = () => {
+      supabase
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("moderation_status", "pending_review")
+        .then(({ count }) => {
+          setPendingCount(count ?? 0);
+        });
+    };
+
+    fetchPendingCount();
+
+    const handleRefreshEvent = () => fetchPendingCount();
+    window.addEventListener("tw:admin-moderation-updated", handleRefreshEvent);
+
+    const channel = supabase
+      .channel("admin-sidebar-moderation-badge")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "products" },
+        fetchPendingCount
+      )
+      .subscribe();
+
+    return () => {
+      window.removeEventListener("tw:admin-moderation-updated", handleRefreshEvent);
+      supabase.removeChannel(channel);
+    };
   }, [isAdmin, pathname]);
 
   const renderSidebarItem = (item: SidebarItem) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
@@ -9,7 +9,13 @@ import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
-import type { FeeType, PlatformSettings, Product } from "@/types/database";
+import type {
+  FeeType,
+  PlatformSettings,
+  Product,
+  RentalBooking,
+  RentalStatus,
+} from "@/types/database";
 
 interface QueueItem {
   id: string;
@@ -20,16 +26,70 @@ interface QueueItem {
   isLive?: boolean;
 }
 
+interface RentalRow {
+  id: string;
+  gear: string;
+  renter: string;
+  dates: string;
+  deposit: number;
+  status: RentalStatus;
+  isLive?: boolean;
+}
+
 const DEMO_QUEUE: QueueItem[] = [
   { id: "m1", seller: "@VortexFPV", item: 'ImpulseRC Apex 5" Top Plate', condition: "New", price: 320000 },
   { id: "m2", seller: "@KazeFPV", item: "Foxeer Reaper Extreme VTX", condition: "Used", price: 650000 },
   { id: "m3", seller: "@Nebula7", item: "Tattu R-Line 6S 1300mAh (x2)", condition: "Used", price: 540000 },
 ];
 
-const RENTALS = [
-  { id: "r1", gear: "Ground Station Streamer Pack #1", renter: "@RyuSpeed", dates: "24–27 Jan", deposit: 200000, status: "Reserved" },
-  { id: "r2", gear: "HDZero Diversity Capture Kit", renter: "@KestrelFPV", dates: "19–21 Jan", deposit: 200000, status: "Picked Up" },
+const DEMO_RENTALS: RentalRow[] = [
+  {
+    id: "r1",
+    gear: "Ground Station Streamer Pack #1",
+    renter: "@RyuSpeed",
+    dates: "24–27 Jan",
+    deposit: 200000,
+    status: "reserved",
+  },
+  {
+    id: "r2",
+    gear: "HDZero Diversity Capture Kit",
+    renter: "@KestrelFPV",
+    dates: "19–21 Jan",
+    deposit: 200000,
+    status: "picked_up",
+  },
 ];
+
+const RENTAL_STATUS_LABELS: { value: RentalStatus; label: string }[] = [
+  { value: "reserved", label: "Reserved" },
+  { value: "picked_up", label: "Picked Up" },
+  { value: "returned", label: "Returned" },
+  { value: "deposit_refunded", label: "Deposit Refunded" },
+  { value: "deposit_forfeited", label: "Deposit Forfeited" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+function formatCompactRupiah(amount: number): string {
+  if (amount >= 1_000_000) {
+    return `Rp ${(amount / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  }
+  if (amount >= 1_000) {
+    return `Rp ${Math.round(amount / 1_000)}K`;
+  }
+  return formatRupiah(amount);
+}
+
+function formatRentalRange(startIso: string, endIso: string): string {
+  const s = new Date(startIso);
+  const e = new Date(endIso);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) {
+    return `${startIso} – ${endIso}`;
+  }
+  const startStr = s.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+  const endStr = e.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+  return `${startStr} – ${endStr}`;
+}
 
 export default function AdminOperationsPage() {
   const { user, profile } = useAuth();
@@ -37,6 +97,9 @@ export default function AdminOperationsPage() {
 
   const [tab, setTab] = useState<"moderation" | "rentals">("moderation");
   const [queue, setQueue] = useState<QueueItem[]>(DEMO_QUEUE);
+  const [rentals, setRentals] = useState<RentalRow[]>(DEMO_RENTALS);
+  const [monthlyGmv, setMonthlyGmv] = useState<number>(18_400_000);
+  const [pendingPayouts, setPendingPayouts] = useState<number>(1_680_000);
   const [decisions, setDecisions] = useState<Record<string, "Approved" | "Rejected">>({});
   const [feeType, setFeeType] = useState<FeeType>("percentage");
   const [feePercent, setFeePercent] = useState(5);
@@ -44,57 +107,178 @@ export default function AdminOperationsPage() {
   const [savingFee, setSavingFee] = useState(false);
   const [feeSaved, setFeeSaved] = useState(false);
   const [transferred, setTransferred] = useState<Record<string, boolean>>({});
+  const [usingLiveData, setUsingLiveData] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [busyRentalId, setBusyRentalId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fetchAdminData = useCallback(async () => {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createClient();
-
-    const { data: settingsData } = await supabase
-      .from("platform_settings")
-      .select("*")
-      .eq("id", "global")
-      .maybeSingle();
-
-    if (settingsData) {
-      const s = settingsData as PlatformSettings;
-      setFeeType(s.seller_fee_type);
-      setFeePercent(Number(s.seller_fee_percent));
-      setFeeFixed(s.seller_fee_fixed);
+    if (!isSupabaseConfigured()) {
+      setUsingLiveData(false);
+      return;
     }
 
-    if (!isAdmin) return;
-    const { data: pending } = await supabase
-      .from("products")
-      .select("*")
-      .eq("moderation_status", "pending_review")
-      .order("created_at", { ascending: false });
+    setRefreshing(true);
+    setErrorMsg(null);
+    try {
+      const supabase = createClient();
 
-    if (pending) {
-      const sellerIds = Array.from(
-        new Set((pending as Product[]).map((p) => p.seller_id))
-      );
-      const sellerMap = new Map<string, string>();
-      if (sellerIds.length > 0) {
-        const { data: pilots } = await supabase
-          .from("public_pilots")
-          .select("id, callsign")
-          .in("id", sellerIds);
-        for (const p of (pilots ?? []) as { id: string; callsign: string }[]) {
-          sellerMap.set(p.id, `@${p.callsign}`);
-        }
+      const { data: settingsData } = await supabase
+        .from("platform_settings")
+        .select("*")
+        .eq("id", "global")
+        .maybeSingle();
+
+      if (settingsData) {
+        const s = settingsData as PlatformSettings;
+        setFeeType(s.seller_fee_type);
+        setFeePercent(Number(s.seller_fee_percent));
+        setFeeFixed(s.seller_fee_fixed);
       }
 
-      setQueue(
-        (pending as Product[]).map((p) => ({
-          id: p.id,
-          seller: sellerMap.get(p.seller_id) || "Member",
-          item: p.name,
-          condition: p.condition === "used" ? "Used" : "New",
-          price: p.base_price,
-          isLive: true,
-        }))
+      if (!isAdmin) {
+        setUsingLiveData(false);
+        return;
+      }
+
+      const monthStart = new Date();
+      monthStart.setDate(1);
+      monthStart.setHours(0, 0, 0, 0);
+
+      const [pendingRes, rentalsRes, ordersRes, payoutsRes] = await Promise.all([
+        supabase
+          .from("products")
+          .select("*")
+          .eq("moderation_status", "pending_review")
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("rental_bookings")
+          .select("*")
+          .order("start_date", { ascending: true })
+          .limit(25),
+        supabase
+          .from("orders")
+          .select("total_amount, created_at")
+          .eq("payment_status", "paid")
+          .gte("created_at", monthStart.toISOString()),
+        supabase
+          .from("seller_payouts")
+          .select("net_amount")
+          .eq("payout_status", "pending"),
+      ]);
+
+      // Resolve seller callsigns for pending queue
+      if (pendingRes.data) {
+        const pendingProducts = pendingRes.data as Product[];
+        const sellerIds = Array.from(
+          new Set(pendingProducts.map((p) => p.seller_id).filter(Boolean))
+        );
+        const sellerMap = new Map<string, string>();
+        if (sellerIds.length > 0) {
+          const { data: pilots } = await supabase
+            .from("public_pilots")
+            .select("id, callsign")
+            .in("id", sellerIds);
+          for (const p of (pilots ?? []) as { id: string; callsign: string }[]) {
+            sellerMap.set(p.id, `@${p.callsign}`);
+          }
+        }
+
+        setQueue(
+          pendingProducts.map((p) => ({
+            id: p.id,
+            seller: sellerMap.get(p.seller_id) || "Member",
+            item: p.name,
+            condition: p.condition === "used" ? "Used" : "New",
+            price: p.base_price,
+            isLive: true,
+          }))
+        );
+        setDecisions({});
+      }
+
+      // Resolve gear titles and renter callsigns for rental schedule
+      if (rentalsRes.data) {
+        const rentalList = rentalsRes.data as RentalBooking[];
+        const prodIds = Array.from(
+          new Set(rentalList.map((r) => r.product_id).filter(Boolean))
+        );
+        const renterIds = Array.from(
+          new Set(rentalList.map((r) => r.renter_id).filter(Boolean))
+        );
+
+        const prodMap = new Map<string, string>();
+        const renterMap = new Map<string, string>();
+
+        await Promise.all([
+          prodIds.length > 0
+            ? supabase
+                .from("products")
+                .select("id, name")
+                .in("id", prodIds)
+                .then(({ data }) => {
+                  for (const p of (data ?? []) as { id: string; name: string }[]) {
+                    prodMap.set(p.id, p.name);
+                  }
+                })
+            : Promise.resolve(),
+          renterIds.length > 0
+            ? supabase
+                .from("public_pilots")
+                .select("id, callsign")
+                .in("id", renterIds)
+                .then(({ data }) => {
+                  for (const p of (data ?? []) as {
+                    id: string;
+                    callsign: string;
+                  }[]) {
+                    renterMap.set(p.id, `@${p.callsign}`);
+                  }
+                })
+            : Promise.resolve(),
+        ]);
+
+        setRentals(
+          rentalList.map((r) => ({
+            id: r.id,
+            gear: prodMap.get(r.product_id) || "Streamer Gear Unit",
+            renter: renterMap.get(r.renter_id) || "Member",
+            dates: formatRentalRange(r.start_date, r.end_date),
+            deposit: r.deposit_amount,
+            status: r.rental_status,
+            isLive: true,
+          }))
+        );
+      }
+
+      // Live KPIs
+      if (ordersRes.data) {
+        const sumGmv = ordersRes.data.reduce(
+          (acc, o) => acc + Number((o as { total_amount: number }).total_amount || 0),
+          0
+        );
+        setMonthlyGmv(sumGmv);
+      }
+
+      if (payoutsRes.data) {
+        const sumPayouts = payoutsRes.data.reduce(
+          (acc, p) => acc + Number((p as { net_amount: number }).net_amount || 0),
+          0
+        );
+        setPendingPayouts(sumPayouts);
+      }
+
+      setUsingLiveData(true);
+      setLastSyncedAt(
+        new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
       );
+      window.dispatchEvent(new Event("tw:admin-moderation-updated"));
+    } finally {
+      setRefreshing(false);
     }
   }, [isAdmin]);
 
@@ -131,7 +315,44 @@ export default function AdminOperationsPage() {
       setErrorMsg(error.message);
       return;
     }
+
     setDecisions((d) => ({ ...d, [row.id]: decision }));
+    setQueue((prev) => prev.filter((item) => item.id !== row.id));
+    window.dispatchEvent(new Event("tw:admin-moderation-updated"));
+  };
+
+  const handleRentalStatusChange = async (
+    row: RentalRow,
+    nextStatus: RentalStatus
+  ) => {
+    if (!row.isLive || !isAdmin || !isSupabaseConfigured()) {
+      setRentals((prev) =>
+        prev.map((item) =>
+          item.id === row.id ? { ...item, status: nextStatus } : item
+        )
+      );
+      return;
+    }
+
+    setBusyRentalId(row.id);
+    setErrorMsg(null);
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("rental_bookings")
+      .update({ rental_status: nextStatus })
+      .eq("id", row.id);
+    setBusyRentalId(null);
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setRentals((prev) =>
+      prev.map((item) =>
+        item.id === row.id ? { ...item, status: nextStatus } : item
+      )
+    );
   };
 
   const handleSaveFee = async () => {
@@ -162,15 +383,44 @@ export default function AdminOperationsPage() {
     }
   };
 
+  const activeRentalsCount = rentals.filter(
+    (r) => r.status === "reserved" || r.status === "picked_up"
+  ).length;
+
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
       <AdminShell>
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline pb-6">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Throttle Warriors Operations
-            </span>
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                <span
+                  className={cn(
+                    "w-1.5 h-1.5 rounded-full",
+                    usingLiveData ? "bg-green-500 animate-pulse" : "bg-primary"
+                  )}
+                />
+                {usingLiveData ? "Supabase Live" : "Demo Data"}
+                {lastSyncedAt && (
+                  <span className="tabular-nums opacity-75">• {lastSyncedAt}</span>
+                )}
+              </span>
+              {isSupabaseConfigured() && (
+                <button
+                  type="button"
+                  onClick={fetchAdminData}
+                  disabled={refreshing}
+                  aria-label="Refresh admin data"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-sm bg-surface-container border border-outline hover:border-outline-strong text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={cn("w-3 h-3", refreshing && "animate-spin")}
+                  />
+                  Refresh
+                </button>
+              )}
+            </div>
             <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface mt-1">
               ADMIN OPERATIONS
             </h1>
@@ -194,10 +444,10 @@ export default function AdminOperationsPage() {
         {/* KPI Grid */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { label: "Monthly GMV", value: "Rp 18.4M" },
+            { label: "Monthly GMV", value: formatCompactRupiah(monthlyGmv) },
             { label: "Pending Approvals", value: String(queue.length), highlight: true },
-            { label: "Active Rentals", value: String(RENTALS.length) },
-            { label: "Pending Payouts", value: "Rp 1.68M" },
+            { label: "Active Rentals", value: String(activeRentalsCount) },
+            { label: "Pending Payouts", value: formatCompactRupiah(pendingPayouts) },
           ].map((k) => (
             <div
               key={k.label}
@@ -243,7 +493,7 @@ export default function AdminOperationsPage() {
                     : "bg-surface border border-outline text-on-surface-muted"
                 )}
               >
-                Streamer Rental Schedule ({RENTALS.length})
+                Streamer Rental Schedule ({rentals.length})
               </button>
             </div>
 
@@ -288,9 +538,13 @@ export default function AdminOperationsPage() {
                   ))}
                 </div>
               )
+            ) : rentals.length === 0 ? (
+              <p className="py-8 text-center text-sm text-on-surface-muted">
+                Belum ada jadwal booking sewa gear saat ini.
+              </p>
             ) : (
               <div className="divide-y divide-outline">
-                {RENTALS.map((r) => (
+                {rentals.map((r) => (
                   <div key={r.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-on-surface">{r.gear}</p>
@@ -300,14 +554,18 @@ export default function AdminOperationsPage() {
                     </div>
                     <select
                       aria-label={`Status for ${r.gear}`}
-                      defaultValue={r.status}
-                      className="rounded bg-surface border border-outline text-xs font-semibold uppercase px-3 py-2 text-on-surface"
+                      value={r.status}
+                      disabled={busyRentalId === r.id}
+                      onChange={(e) =>
+                        handleRentalStatusChange(r, e.target.value as RentalStatus)
+                      }
+                      className="rounded bg-surface border border-outline text-xs font-semibold uppercase px-3 py-2 text-on-surface disabled:opacity-60"
                     >
-                      <option>Reserved</option>
-                      <option>Picked Up</option>
-                      <option>Returned</option>
-                      <option>Deposit Refunded</option>
-                      <option>Deposit Forfeited</option>
+                      {RENTAL_STATUS_LABELS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 ))}
@@ -357,6 +615,7 @@ export default function AdminOperationsPage() {
                   <input
                     type="number"
                     min={0}
+                    step={1000}
                     value={feeFixed}
                     onChange={(e) => {
                       setFeeFixed(Number(e.target.value) || 0);
@@ -371,49 +630,49 @@ export default function AdminOperationsPage() {
                 type="button"
                 disabled={savingFee}
                 onClick={handleSaveFee}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60"
               >
                 {savingFee && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                {feeSaved ? "Fee Settings Saved" : "Save Fee Settings"}
+                {feeSaved ? "Saved to Platform Settings" : "Save Platform Fee"}
               </button>
             </section>
 
-            <section id="fee-settings" className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
+            <section className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-3">
               <h2 className="font-headline text-headline-sm uppercase text-on-surface">
                 Member Payout Queue
               </h2>
-              <div className="divide-y divide-outline">
-                {[
-                  { id: "p1", seller: "@VortexFPV", bank: "BCA • 1234567890", net: 427500 },
-                  { id: "p2", seller: "@RyuSpeed", bank: "Mandiri • 9876543210", net: 1250000 },
-                ].map((p) => (
-                  <div key={p.id} className="py-3 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-on-surface">{p.seller}</p>
-                      <p className="text-xs text-on-surface-muted">
-                        {p.bank} • Net {formatRupiah(p.net)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setTransferred((t) => ({ ...t, [p.id]: true }))}
-                      className={cn(
-                        "px-3 py-1.5 rounded text-xs font-semibold uppercase cursor-pointer",
-                        transferred[p.id]
-                          ? "bg-tertiary text-on-surface-muted"
-                          : "bg-secondary text-on-secondary hover:bg-white/90"
-                      )}
-                    >
-                      {transferred[p.id] ? "Transferred" : "Mark Transferred"}
-                    </button>
+              {[
+                { id: "p1", seller: "@VortexFPV", bank: "BCA ••8821", net: 427500 },
+                { id: "p2", seller: "@AetherCine", bank: "Mandiri ••4410", net: 1254000 },
+              ].map((p) => (
+                <div
+                  key={p.id}
+                  className="py-3 border-t border-outline flex items-center justify-between gap-2"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-on-surface">{p.seller}</p>
+                    <p className="text-xs text-on-surface-muted tabular-nums">
+                      {p.bank} • {formatRupiah(p.net)}
+                    </p>
                   </div>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setTransferred((t) => ({ ...t, [p.id]: true }))}
+                    className={cn(
+                      "px-3 py-1.5 rounded text-xs font-semibold uppercase cursor-pointer",
+                      transferred[p.id]
+                        ? "bg-surface border border-outline-strong text-on-surface-muted"
+                        : "bg-secondary text-on-secondary"
+                    )}
+                  >
+                    {transferred[p.id] ? "Transferred" : "Mark Paid"}
+                  </button>
+                </div>
+              ))}
             </section>
           </div>
         </div>
       </AdminShell>
-
       <Footer />
     </div>
   );
