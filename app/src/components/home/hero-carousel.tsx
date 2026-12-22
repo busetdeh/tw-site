@@ -4,26 +4,29 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { HERO_SLIDES } from "@/data/homepage";
+import { HERO_SLIDES, type HeroSlide } from "@/data/homepage";
 import { cn } from "@/lib/utils";
 
-export function HeroCarousel() {
+export function HeroCarousel({ slides }: { slides?: HeroSlide[] }) {
+  const activeSlides = slides && slides.length > 0 ? slides : HERO_SLIDES;
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
+  const safeIndex = activeIndex % activeSlides.length;
+
   const stepSlide = (delta: number) => {
-    setActiveIndex((prev) => (prev + delta + HERO_SLIDES.length) % HERO_SLIDES.length);
+    setActiveIndex((prev) => (prev + delta + activeSlides.length) % activeSlides.length);
   };
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || activeSlides.length <= 1) return;
 
     const interval = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % HERO_SLIDES.length);
+      setActiveIndex((prev) => (prev + 1) % activeSlides.length);
     }, 7000);
 
     return () => window.clearInterval(interval);
-  }, [isPaused]);
+  }, [isPaused, activeSlides.length]);
 
   return (
     <section
@@ -41,11 +44,11 @@ export function HeroCarousel() {
       <div className="overflow-hidden">
         <div
           className="flex min-h-[420px] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:min-h-[520px]"
-          style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+          style={{ transform: `translateX(-${safeIndex * 100}%)` }}
           aria-live="polite"
         >
-          {HERO_SLIDES.map((slide, index) => {
-            const isActive = index === activeIndex;
+          {activeSlides.map((slide, index) => {
+            const isActive = index === safeIndex;
 
             return (
               <div
@@ -60,6 +63,7 @@ export function HeroCarousel() {
                     fill
                     priority={index === 0}
                     sizes="100vw"
+                    unoptimized={slide.image.startsWith("http")}
                     className="object-cover object-center opacity-75"
                   />
                   <div className="absolute inset-0 bg-gradient-to-r from-surface via-surface/90 to-surface/35" />
@@ -120,17 +124,17 @@ export function HeroCarousel() {
       {/* Carousel Controls */}
       <div className="relative max-w-7xl mx-auto px-4 lg:px-6 pb-6 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2" role="tablist" aria-label="Hero slides">
-          {HERO_SLIDES.map((slide, index) => (
+          {activeSlides.map((slide, index) => (
             <button
               key={slide.id}
               type="button"
               role="tab"
-              aria-selected={index === activeIndex}
+              aria-selected={index === safeIndex}
               aria-label={`Slide ${index + 1}: ${slide.headline}`}
               onClick={() => setActiveIndex(index)}
               className={cn(
                 "h-1.5 rounded-sm transition-all cursor-pointer",
-                index === activeIndex
+                index === safeIndex
                   ? "w-10 bg-primary"
                   : "w-6 bg-outline-strong hover:bg-on-surface-muted"
               )}

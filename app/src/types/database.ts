@@ -268,3 +268,19 @@ export interface EventRegistrationForm {
   created_at: string;
   updated_at: string;
 }
+
+export interface HeroBanner {
+  id: string;
+  headline: string;
+  description: string;
+  image_url: string;
+  image_alt: string;
+  primary_cta_label: string;
+  primary_cta_href: string;
+  secondary_cta_label: string;
+  secondary_cta_href: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}

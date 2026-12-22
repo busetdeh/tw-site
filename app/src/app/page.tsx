@@ -18,7 +18,13 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
-import type { EventItem, FlySpot, GalleryItem, Product } from "@/types/database";
+import type {
+  EventItem,
+  FlySpot,
+  GalleryItem,
+  HeroBanner,
+  Product,
+} from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +43,7 @@ async function loadHomeData() {
       newsRes,
       galleryRes,
       spotsRes,
+      bannersRes,
       pilotCountRes,
       productCountRes,
       eventCountRes,
@@ -79,6 +86,12 @@ async function loadHomeData() {
         .eq("is_published", true)
         .order("created_at", { ascending: false })
         .limit(3),
+      supabase
+        .from("hero_banners")
+        .select("*")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
       supabase.from("public_pilots").select("id", { count: "exact", head: true }),
       supabase
         .from("products")
@@ -124,6 +137,7 @@ async function loadHomeData() {
       }[],
       gallery: (galleryRes.data ?? []) as GalleryItem[],
       spots: (spotsRes.data ?? []) as FlySpot[],
+      banners: (bannersRes.data ?? []) as HeroBanner[],
       counts: {
         pilots: pilotCountRes.count ?? 0,
         products: productCountRes.count ?? 0,
@@ -316,7 +330,27 @@ export default async function HomePage() {
 
       <main id="top" className="flex-1">
         {/* Hero Carousel */}
-        <HeroCarousel />
+        <HeroCarousel
+          slides={
+            live && live.banners.length > 0
+              ? live.banners.map((b) => ({
+                  id: b.id,
+                  headline: b.headline,
+                  description: b.description,
+                  image: b.image_url,
+                  imageAlt: b.image_alt || b.headline,
+                  primaryCta: {
+                    label: b.primary_cta_label,
+                    href: b.primary_cta_href,
+                  },
+                  secondaryCta: {
+                    label: b.secondary_cta_label,
+                    href: b.secondary_cta_href,
+                  },
+                }))
+              : undefined
+          }
+        />
 
         {/* Community Stats Strip */}
         <section
