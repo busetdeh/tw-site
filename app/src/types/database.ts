@@ -209,10 +209,12 @@ export interface FlySpot {
 export interface GalleryItem {
   id: string;
   title: string;
+  album_name?: string | null;
   category: string;
   pilot_id: string | null;
   media_type: "photo" | "video";
   media_url: string;
+  media_urls?: string[];
   thumbnail_url: string | null;
   is_featured: boolean;
   created_at: string;
