@@ -230,3 +230,35 @@ export interface RepairBooking {
   status: "booked" | "in_progress" | "done" | "cancelled";
   created_at: string;
 }
+
+export type FormFieldType =
+  | "text"
+  | "textarea"
+  | "number"
+  | "tel"
+  | "email"
+  | "select"
+  | "checkbox";
+
+export interface RegistrationFormField {
+  id: string;
+  label: string;
+  type: FormFieldType;
+  required: boolean;
+  placeholder?: string;
+  options?: string[];
+}
+
+export interface EventRegistrationForm {
+  id: string;
+  name: string;
+  event_id: string | null;
+  fields: RegistrationFormField[];
+  registration_fee: number;
+  payment_enabled: boolean;
+  payment_methods: string[];
+  payment_instructions: string | null;
+  payment_qr_url: string | null;
+  created_at: string;
+  updated_at: string;
+}

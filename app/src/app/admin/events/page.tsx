@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Calendar, Loader2, MapPin, Plus, Upload } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
+import { EventRegistrationFormsManager } from "@/components/admin/event-registration-forms-manager";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
@@ -107,6 +108,7 @@ export default function AdminEventsPage() {
   const isAdmin = profile?.role === "admin";
 
   const [events, setEvents] = useState<AdminEventRow[]>(DEMO_EVENTS);
+  const [adminTab, setAdminTab] = useState<"events" | "forms">("events");
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "published" | "draft" | "race" | "funfly">("all");
 
@@ -465,6 +467,45 @@ export default function AdminEventsPage() {
             </div>
           </div>
 
+          {/* Admin Tab Switcher: Events vs Registration Forms */}
+          <div className="flex flex-wrap gap-2 border-b border-outline pb-4">
+            <button
+              type="button"
+              onClick={() => setAdminTab("events")}
+              className={cn(
+                "px-4 py-2 rounded font-label text-label-md uppercase tracking-wider cursor-pointer transition-colors",
+                adminTab === "events"
+                  ? "bg-primary text-on-primary"
+                  : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+              )}
+            >
+              Jadwal Event ({events.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab("forms")}
+              className={cn(
+                "px-4 py-2 rounded font-label text-label-md uppercase tracking-wider cursor-pointer transition-colors",
+                adminTab === "forms"
+                  ? "bg-primary text-on-primary"
+                  : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+              )}
+            >
+              Form Registrasi &amp; Pembayaran
+            </button>
+          </div>
+
+          {adminTab === "forms" ? (
+            <EventRegistrationFormsManager
+              events={events.map((ev) => ({
+                id: ev.id,
+                title: ev.title,
+                isLive: ev.isLive,
+              }))}
+              onSynced={fetchEvents}
+            />
+          ) : (
+            <>
           {/* Create / Edit Form */}
           <section
             aria-label="Form tambah atau edit event"
@@ -803,6 +844,8 @@ export default function AdminEventsPage() {
               </tbody>
             </table>
           </div>
+            </>
+          )}
       </AdminShell>
 
       <Footer />
