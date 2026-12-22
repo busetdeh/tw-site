@@ -197,6 +197,21 @@ export default function SquadronGalleryPage() {
   }, [activeAlbum]);
 
   const albums = liveAlbums ?? DEMO_ALBUMS;
+
+  // Auto-open album when navigated with ?album=<id-or-name> (e.g. from Homepage)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const target = new URLSearchParams(window.location.search).get("album");
+    if (!target) return;
+    const needle = target.trim().toLowerCase();
+    const match = albums.find(
+      (a) => a.id.toLowerCase() === needle || a.title.toLowerCase() === needle
+    );
+    if (match) {
+      setActiveAlbum(match);
+      setSlideIndex(0);
+    }
+  }, [albums]);
   const filtered = useMemo(
     () =>
       cat === "All"

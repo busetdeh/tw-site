@@ -289,7 +289,7 @@ export default async function HomePage() {
             | "muted",
           image: g.thumbnail_url || g.media_url || "/images/gallery/image_1.png",
           imageAlt: g.title,
-          href: "/gallery",
+          href: `/gallery?album=${encodeURIComponent(g.album_name?.trim() || g.id)}`,
         }))
       : HOME_GALLERY_HIGHLIGHTS;
 
@@ -306,7 +306,7 @@ export default async function HomePage() {
             | "muted",
           image: s.cover_image || "/images/spots/image_1.png",
           imageAlt: s.name,
-          href: "/fly-spots",
+          href: `/fly-spots/${s.slug}`,
         }))
       : HOME_FLY_SPOTS;
 
