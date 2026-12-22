@@ -1,21 +1,65 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Clock, MapPin } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { FLY_SPOTS } from "@/data/mock-data";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
+import type { FlySpot as DbFlySpot } from "@/types/database";
 
 const SPOT_TYPES = ["All", "Bando", "Indoor Arena", "Mountain Ridge", "Open Field"] as const;
 
+interface DisplaySpot {
+  id: string;
+  name: string;
+  city: string;
+  type: string;
+  difficulty: string;
+  access: string;
+  description: string;
+  image: string;
+  bestTime: string;
+}
+
 export default function FlySpotsPage() {
   const [typeFilter, setTypeFilter] = useState<(typeof SPOT_TYPES)[number]>("All");
+  const [liveSpots, setLiveSpots] = useState<DisplaySpot[] | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
+    supabase
+      .from("fly_spots")
+      .select("*")
+      .eq("is_published", true)
+      .order("created_at", { ascending: false })
+      .then(({ data }) => {
+        if (!data || data.length === 0) return;
+        setLiveSpots(
+          (data as DbFlySpot[]).map((s) => ({
+            id: s.id,
+            name: s.name,
+            city: s.city,
+            type: s.spot_type || "Open Field",
+            difficulty: "Intermediate",
+            access: "Public",
+            description: s.description || "Spot FPV komunitas Throttle Warriors.",
+            image: s.cover_image || "/images/spots/image_1.png",
+            bestTime: s.safety_notes || "Pagi / Sore",
+          }))
+        );
+      });
+  }, []);
+
+  const spots: DisplaySpot[] = liveSpots ?? FLY_SPOTS;
   const filtered =
     typeFilter === "All"
-      ? FLY_SPOTS
-      : FLY_SPOTS.filter((spot) => spot.type === typeFilter);
+      ? spots
+      : spots.filter((spot) => spot.type.toLowerCase() === typeFilter.toLowerCase());
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -56,7 +100,14 @@ export default function FlySpotsPage() {
               className="rounded-md bg-surface-container border border-outline hover:border-outline-strong overflow-hidden flex flex-col transition-colors"
             >
               <div className="relative aspect-video bg-surface-deep border-b border-outline">
-                <Image src={spot.image} alt={spot.name} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover" />
+                <Image
+                  src={spot.image}
+                  alt={spot.name}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 33vw"
+                  unoptimized={spot.image.startsWith("http")}
+                  className="object-cover"
+                />
                 <span className="absolute top-3 left-3 px-2 py-1 rounded-sm bg-secondary text-on-secondary text-xs font-semibold uppercase">
                   {spot.type}
                 </span>

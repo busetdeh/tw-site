@@ -1,21 +1,76 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Play } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { GALLERY_ITEMS } from "@/data/mock-data";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
+import type { GalleryItem as DbGalleryItem } from "@/types/database";
 
 const CATEGORIES = ["All", "Freestyle", "Racing", "Cinelifter", "Events"] as const;
 
+interface DisplayGalleryItem {
+  id: string;
+  title: string;
+  category: string;
+  pilot: string;
+  location: string;
+  mediaType: "Photo" | "Reel";
+  image: string;
+}
+
 export default function SquadronGalleryPage() {
   const [cat, setCat] = useState<(typeof CATEGORIES)[number]>("All");
+  const [liveItems, setLiveItems] = useState<DisplayGalleryItem[] | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
+
+    supabase
+      .from("gallery_items")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .then(async ({ data }) => {
+        if (!data || data.length === 0) return;
+
+        const pilotIds = Array.from(
+          new Set((data as DbGalleryItem[]).map((g) => g.pilot_id).filter(Boolean) as string[])
+        );
+        const pilotMap = new Map<string, string>();
+        if (pilotIds.length > 0) {
+          const { data: pilots } = await supabase
+            .from("public_pilots")
+            .select("id, callsign")
+            .in("id", pilotIds);
+          for (const p of (pilots ?? []) as { id: string; callsign: string }[]) {
+            pilotMap.set(p.id, `@${p.callsign}`);
+          }
+        }
+
+        setLiveItems(
+          (data as DbGalleryItem[]).map((g) => ({
+            id: g.id,
+            title: g.title,
+            category: g.category,
+            pilot: (g.pilot_id && pilotMap.get(g.pilot_id)) || "Throttle Warriors",
+            location: "Indonesia",
+            mediaType: g.media_type === "video" ? "Reel" : "Photo",
+            image: g.thumbnail_url || g.media_url || "/images/gallery/image_1.png",
+          }))
+        );
+      });
+  }, []);
+
+  const items: DisplayGalleryItem[] = liveItems ?? GALLERY_ITEMS;
   const filtered =
     cat === "All"
-      ? GALLERY_ITEMS
-      : GALLERY_ITEMS.filter((item) => item.category === cat);
+      ? items
+      : items.filter((item) => item.category.toLowerCase() === cat.toLowerCase());
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -61,6 +116,7 @@ export default function SquadronGalleryPage() {
                   alt={item.title}
                   fill
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  unoptimized={item.image.startsWith("http")}
                   className="object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 {item.mediaType === "Reel" && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, CheckCircle2, ShieldAlert } from "lucide-react";
@@ -8,15 +8,78 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { useCart } from "@/components/layout/cart-context";
 import { MARKETPLACE_ITEMS } from "@/data/mock-data";
-import { formatRupiah } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { cn, formatRupiah } from "@/lib/utils";
+import type { Product } from "@/types/database";
 
-const RENTAL_ITEM = MARKETPLACE_ITEMS.find((i) => i.listingType === "rental")!;
+const DEMO_RENTAL = MARKETPLACE_ITEMS.find((i) => i.listingType === "rental")!;
+
+interface RentalUnit {
+  id: string;
+  slug: string;
+  title: string;
+  price: number;
+  depositAmount: number;
+  image: string;
+  description: string;
+  includedItems: string[];
+}
+
+const DEFAULT_INCLUDED = DEMO_RENTAL.includedItems ?? [
+  "Ground Station Monitor & Receiver",
+  "Capture Card & HDMI Cables",
+  "Tripod / Power Bank Kit",
+  "Hardcase Pelican-style",
+];
 
 export default function StreamerGearRentalPage() {
+  const [units, setUnits] = useState<RentalUnit[]>([
+    {
+      id: "demo-rental",
+      slug: DEMO_RENTAL.slug,
+      title: DEMO_RENTAL.title,
+      price: DEMO_RENTAL.price,
+      depositAmount: DEMO_RENTAL.depositAmount ?? 200000,
+      image: DEMO_RENTAL.image,
+      description: DEMO_RENTAL.description,
+      includedItems: DEFAULT_INCLUDED,
+    },
+  ]);
+  const [selectedUnitId, setSelectedUnitId] = useState("demo-rental");
   const [startDate, setStartDate] = useState("2026-01-24");
   const [endDate, setEndDate] = useState("2026-01-27");
   const [handover, setHandover] = useState<"pickup" | "courier">("pickup");
   const { addItem } = useCart();
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
+    supabase
+      .from("products")
+      .select("*")
+      .eq("listing_type", "rental")
+      .eq("moderation_status", "approved")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .then(({ data }) => {
+        if (!data || data.length === 0) return;
+        const mapped: RentalUnit[] = (data as Product[]).map((p) => ({
+          id: p.id,
+          slug: p.slug,
+          title: p.name,
+          price: p.base_price,
+          depositAmount: p.deposit_amount > 0 ? p.deposit_amount : 200000,
+          image: p.images?.[0] || DEMO_RENTAL.image,
+          description: p.description || DEMO_RENTAL.description,
+          includedItems: DEFAULT_INCLUDED,
+        }));
+        setUnits(mapped);
+        setSelectedUnitId(mapped[0].id);
+      });
+  }, []);
+
+  const currentUnit = units.find((u) => u.id === selectedUnitId) ?? units[0];
 
   const days = Math.max(
     1,
@@ -25,8 +88,8 @@ export default function StreamerGearRentalPage() {
         (1000 * 60 * 60 * 24)
     ) || 1
   );
-  const deposit = RENTAL_ITEM.depositAmount ?? 200000;
-  const rentalFee = days * RENTAL_ITEM.price;
+  const deposit = currentUnit.depositAmount;
+  const rentalFee = days * currentUnit.price;
   const deliveryFee = handover === "courier" ? 35000 : 0;
 
   return (
@@ -42,16 +105,37 @@ export default function StreamerGearRentalPage() {
           Back to Marketplace
         </Link>
 
+        {units.length > 1 && (
+          <div className="flex flex-wrap gap-2">
+            {units.map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => setSelectedUnitId(u.id)}
+                className={cn(
+                  "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
+                  u.id === currentUnit.id
+                    ? "bg-primary text-on-primary"
+                    : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+                )}
+              >
+                {u.title}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
           {/* Left Photo + Box Contents */}
           <div className="lg:col-span-6 flex flex-col gap-6">
             <div className="relative aspect-square rounded-md bg-surface-deep border border-outline overflow-hidden">
               <Image
-                src={RENTAL_ITEM.image}
-                alt={RENTAL_ITEM.title}
+                src={currentUnit.image}
+                alt={currentUnit.title}
                 fill
                 priority
                 sizes="(max-width: 1024px) 100vw, 50vw"
+                unoptimized={currentUnit.image.startsWith("http")}
                 className="object-cover"
               />
               <span className="absolute top-4 left-4 px-2.5 py-1 rounded-sm bg-primary text-on-primary text-xs font-semibold uppercase tracking-wider">
@@ -64,7 +148,7 @@ export default function StreamerGearRentalPage() {
                 What&apos;s Included in the Hardcase
               </h2>
               <ul className="flex flex-col gap-2">
-                {RENTAL_ITEM.includedItems?.map((inc) => (
+                {currentUnit.includedItems.map((inc) => (
                   <li key={inc} className="flex items-center gap-2 text-sm text-on-surface-muted">
                     <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
                     <span>{inc}</span>
@@ -78,15 +162,15 @@ export default function StreamerGearRentalPage() {
           <div className="lg:col-span-6 flex flex-col gap-6">
             <div className="flex flex-col gap-2">
               <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
-                {RENTAL_ITEM.title}
+                {currentUnit.title}
               </h1>
               <div className="flex items-baseline gap-3">
                 <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                  {formatRupiah(RENTAL_ITEM.price)}
+                  {formatRupiah(currentUnit.price)}
                 </span>
                 <span className="text-sm text-on-surface-muted uppercase font-semibold">/ day</span>
               </div>
-              <p className="text-sm text-on-surface-muted leading-6">{RENTAL_ITEM.description}</p>
+              <p className="text-sm text-on-surface-muted leading-6">{currentUnit.description}</p>
             </div>
 
             {/* Date Picker */}
@@ -160,7 +244,7 @@ export default function StreamerGearRentalPage() {
             <div className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-3">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-on-surface-muted">
-                  Rental ({days} {days === 1 ? "day" : "days"} × {formatRupiah(RENTAL_ITEM.price)})
+                  Rental ({days} {days === 1 ? "day" : "days"} × {formatRupiah(currentUnit.price)})
                 </span>
                 <span className="text-on-surface tabular-nums">{formatRupiah(rentalFee)}</span>
               </div>
@@ -193,12 +277,12 @@ export default function StreamerGearRentalPage() {
               type="button"
               onClick={() =>
                 addItem({
-                  id: `${RENTAL_ITEM.slug}-${startDate}-${endDate}`,
-                  title: RENTAL_ITEM.title,
+                  id: `${currentUnit.slug}-${startDate}-${endDate}`,
+                  title: currentUnit.title,
                   seller: `TW Basecamp (${startDate} → ${endDate})`,
-                  price: RENTAL_ITEM.price,
+                  price: currentUnit.price,
                   quantity: 1,
-                  image: RENTAL_ITEM.image,
+                  image: currentUnit.image,
                   variant: `${days} Days Rental`,
                   isRental: true,
                   rentalDays: days,
