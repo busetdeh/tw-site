@@ -413,7 +413,7 @@ export default function AdminEventsPage() {
                 </span>
               </div>
               <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
-                EVENT MANAGEMENT CRUD
+                EVENT MANAGEMENT
               </h1>
               <p className="font-body text-body-md text-on-surface-muted">
                 Buat, ubah, publikasikan, atau arsipkan jadwal fun fly, night race, gathering, dan workshop Throttle Warriors.

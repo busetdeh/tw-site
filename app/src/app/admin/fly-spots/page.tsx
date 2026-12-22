@@ -375,7 +375,7 @@ export default function AdminFlySpotsPage() {
         {!authLoading && !isAdmin && isSupabaseConfigured() && (
           <div className="rounded-md bg-surface-container border border-primary/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-sm text-on-surface">
-              Mode preview aktif. Login sebagai <strong>admin</strong> untuk mengelola CRUD Fly Spots &amp; embed Google Maps di Supabase.
+              Mode preview aktif. Login sebagai <strong>admin</strong> untuk mengelola Fly Spots &amp; embed Google Maps di Supabase.
             </p>
             <Link
               href="/login?next=/admin/fly-spots"
@@ -393,7 +393,7 @@ export default function AdminFlySpotsPage() {
               {usingLiveData ? "Supabase Live" : "Demo Data"}
             </span>
             <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
-              FLY SPOTS CRUD &amp; MAPS
+              FLY SPOTS &amp; MAPS
             </h1>
             <p className="font-body text-body-md text-on-surface-muted">
               Kelola daftar lokasi terbang FPV beserta catatan keamanan, koordinat, dan embed Google Maps.

@@ -458,7 +458,7 @@ export default function AdminProductsPage() {
                 </span>
               </div>
               <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
-                CRUD OFFICIAL MERCH, SPAREPART &amp; RENTAL
+                OFFICIAL MERCH, SPAREPART &amp; RENTAL
               </h1>
               <p className="font-body text-body-md text-on-surface-muted">
                 Tambah, ubah, dan kelola stok Official Merch, Sparepart FPV, serta

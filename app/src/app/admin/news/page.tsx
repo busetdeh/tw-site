@@ -460,7 +460,7 @@ export default function AdminNewsPage() {
               {usingLiveData ? "Supabase Live" : "Demo Data"}
             </span>
             <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
-              NEWS &amp; BLOG CRUD
+              NEWS &amp; BLOG MANAGEMENT
             </h1>
             <p className="font-body text-body-md text-on-surface-muted">
               Kelola artikel recap event, aturan lomba, review gear, dan berita chapter Throttle Warriors.

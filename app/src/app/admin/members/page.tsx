@@ -288,7 +288,7 @@ export default function AdminMembersPage() {
         {!authLoading && !isAdmin && isSupabaseConfigured() && (
           <div className="rounded-md bg-surface-container border border-primary/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-sm text-on-surface">
-              Mode preview aktif. Login sebagai <strong>admin</strong> untuk mengelola CRUD member &amp; role di Supabase.
+              Mode preview aktif. Login sebagai <strong>admin</strong> untuk mengelola member &amp; role di Supabase.
             </p>
             <Link href="/login?next=/admin/members" className="px-4 py-2 rounded bg-primary text-on-primary text-xs font-semibold uppercase tracking-wider shrink-0 w-fit">
               Login Admin
@@ -302,7 +302,7 @@ export default function AdminMembersPage() {
               {usingLiveData ? "Supabase Live" : "Demo Data"}
             </span>
             <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
-              MEMBER &amp; ROLE CRUD
+              MEMBER &amp; ROLE MANAGEMENT
             </h1>
             <p className="font-body text-body-md text-on-surface-muted">
               Tambah akun pilot baru, ubah data profil/role, verifikasi seller, atau hapus member.
