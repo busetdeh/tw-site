@@ -7,6 +7,7 @@ import { Calendar, Loader2, MapPin, Plus, Upload } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { EventRegistrationFormsManager } from "@/components/admin/event-registration-forms-manager";
+import { EventRegistrationsList } from "@/components/admin/event-registrations-list";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
@@ -108,7 +109,7 @@ export default function AdminEventsPage() {
   const isAdmin = profile?.role === "admin";
 
   const [events, setEvents] = useState<AdminEventRow[]>(DEMO_EVENTS);
-  const [adminTab, setAdminTab] = useState<"events" | "forms">("events");
+  const [adminTab, setAdminTab] = useState<"events" | "forms" | "registrations">("events");
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "published" | "draft" | "race" | "funfly">("all");
 
@@ -499,6 +500,18 @@ export default function AdminEventsPage() {
             >
               Form Registrasi &amp; Pembayaran
             </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab("registrations")}
+              className={cn(
+                "px-4 py-2 rounded font-label text-label-md uppercase tracking-wider cursor-pointer transition-colors",
+                adminTab === "registrations"
+                  ? "bg-primary text-on-primary"
+                  : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+              )}
+            >
+              Daftar Pendaftar
+            </button>
           </div>
 
           {adminTab === "forms" ? (
@@ -509,6 +522,14 @@ export default function AdminEventsPage() {
                 isLive: ev.isLive,
               }))}
               onSynced={fetchEvents}
+            />
+          ) : adminTab === "registrations" ? (
+            <EventRegistrationsList
+              events={events.map((ev) => ({
+                id: ev.id,
+                title: ev.title,
+                isLive: ev.isLive,
+              }))}
             />
           ) : (
             <>

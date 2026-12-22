@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  CalendarDays,
   LayoutDashboard,
   LogOut,
   QrCode,
@@ -26,12 +27,37 @@ const DEMO_ACTIVITY = [
   { id: "RNT-2026-041", type: "rental", item: "Ground Station Streamer Pack (3d)", date: "24–27 Jan 2026", amount: 650000, status: "Reserved" },
 ];
 
+interface MemberEventRegistration {
+  id: string;
+  eventTitle: string;
+  eventDate: string;
+  location: string;
+  qrCodeRef: string;
+  paymentStatus: string;
+  amountPaid: number;
+  checkedIn: boolean;
+}
+
+const DEMO_EVENT_REGISTRATIONS: MemberEventRegistration[] = [
+  {
+    id: "evt-reg-demo-1",
+    eventTitle: "TW Night Series Round 2",
+    eventDate: "14 Feb 2026",
+    location: "PIK 2 Indoor Warehouse, Jakarta",
+    qrCodeRef: "TW-EVT-8F21A9C0",
+    paymentStatus: "paid",
+    amountPaid: 150000,
+    checkedIn: false,
+  },
+];
+
 export default function MemberDashboardPage() {
   const router = useRouter();
   const { user, profile, loading, signOut } = useAuth();
   const [filter, setFilter] = useState<"all" | "order" | "rental">("all");
   const [rigCount, setRigCount] = useState<number | null>(null);
   const [listingCount, setListingCount] = useState<number | null>(null);
+  const [eventRegs, setEventRegs] = useState<MemberEventRegistration[]>([]);
 
   useEffect(() => {
     if (!user || !isSupabaseConfigured()) return;
@@ -46,11 +72,72 @@ export default function MemberDashboardPage() {
         .from("products")
         .select("id", { count: "exact", head: true })
         .eq("seller_id", user.id),
-    ]).then(([rigsRes, prodsRes]) => {
+      supabase
+        .from("event_registrations")
+        .select("*")
+        .eq("pilot_id", user.id)
+        .order("created_at", { ascending: false }),
+    ]).then(async ([rigsRes, prodsRes, regsRes]) => {
       setRigCount(rigsRes.count ?? 0);
       setListingCount(prodsRes.count ?? 0);
+
+      const regs = regsRes.data ?? [];
+      if (regs.length === 0) {
+        setEventRegs([]);
+        return;
+      }
+
+      const eventIds = Array.from(
+        new Set(regs.map((r) => String(r.event_id)).filter(Boolean))
+      );
+      const evMap = new Map<
+        string,
+        { title: string; event_date: string; location: string; city: string | null }
+      >();
+      if (eventIds.length > 0) {
+        const { data: evData } = await supabase
+          .from("events")
+          .select("id, title, event_date, location, city")
+          .in("id", eventIds);
+        for (const ev of (evData ?? []) as {
+          id: string;
+          title: string;
+          event_date: string;
+          location: string;
+          city: string | null;
+        }[]) {
+          evMap.set(ev.id, ev);
+        }
+      }
+
+      setEventRegs(
+        regs.map((r) => {
+          const ev = evMap.get(String(r.event_id));
+          const dateLabel = ev?.event_date
+            ? new Date(ev.event_date).toLocaleDateString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              })
+            : "—";
+          return {
+            id: String(r.id),
+            eventTitle: ev?.title || "Event Throttle Warriors",
+            eventDate: dateLabel,
+            location: ev
+              ? `${ev.location}${ev.city ? `, ${ev.city}` : ""}`
+              : "Indonesia",
+            qrCodeRef: String(r.qr_code_ref ?? r.id),
+            paymentStatus: String(r.payment_status ?? "free"),
+            amountPaid: Number(r.amount_paid ?? 0),
+            checkedIn: Boolean(r.checked_in_at),
+          };
+        })
+      );
     });
   }, [user]);
+
+  const displayedEventRegs = user ? eventRegs : DEMO_EVENT_REGISTRATIONS;
 
   const rows =
     filter === "all"
@@ -252,6 +339,93 @@ export default function MemberDashboardPage() {
                 </tbody>
               </table>
             </div>
+          </section>
+
+          {/* Registered Events List */}
+          <section
+            id="event-registrations"
+            className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="w-4 h-4 text-primary" />
+                <h2 className="font-headline text-headline-sm uppercase text-on-surface">
+                  Event Registered List
+                </h2>
+              </div>
+              <Link
+                href="/events/register"
+                className="text-xs font-semibold uppercase tracking-wider text-primary hover:underline"
+              >
+                + Daftar Event Baru
+              </Link>
+            </div>
+
+            {displayedEventRegs.length === 0 ? (
+              <div className="rounded border border-dashed border-outline p-6 text-center text-sm text-on-surface-muted">
+                Kamu belum terdaftar di event manapun.{" "}
+                <Link href="/events" className="text-primary hover:underline font-semibold">
+                  Lihat jadwal event
+                </Link>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs uppercase text-on-surface-muted border-b border-outline">
+                    <tr>
+                      <th className="py-2.5 pr-4">QR Ref</th>
+                      <th className="py-2.5 pr-4">Event</th>
+                      <th className="py-2.5 pr-4">Tanggal</th>
+                      <th className="py-2.5 pr-4">Biaya</th>
+                      <th className="py-2.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline">
+                    {displayedEventRegs.map((reg) => (
+                      <tr key={reg.id}>
+                        <td className="py-3 pr-4 font-mono text-xs text-on-surface-muted whitespace-nowrap">
+                          {reg.qrCodeRef}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <p className="text-on-surface font-medium">{reg.eventTitle}</p>
+                          <p className="text-xs text-on-surface-muted">{reg.location}</p>
+                        </td>
+                        <td className="py-3 pr-4 text-on-surface-muted whitespace-nowrap">
+                          {reg.eventDate}
+                        </td>
+                        <td className="py-3 pr-4 tabular-nums whitespace-nowrap">
+                          {reg.amountPaid > 0 ? formatRupiah(reg.amountPaid) : "Gratis"}
+                        </td>
+                        <td className="py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 rounded-sm text-xs font-semibold uppercase border",
+                                reg.paymentStatus === "paid" &&
+                                  "bg-success/15 border-success/40 text-green-400",
+                                reg.paymentStatus === "pending" &&
+                                  "bg-amber-500/15 border-amber-500/40 text-amber-300",
+                                reg.paymentStatus === "rejected" &&
+                                  "bg-primary/15 border-primary/40 text-primary",
+                                reg.paymentStatus === "free" &&
+                                  "bg-tertiary border-outline-strong text-on-surface"
+                              )}
+                            >
+                              {reg.paymentStatus}
+                            </span>
+                            {reg.checkedIn && (
+                              <span className="px-2 py-0.5 rounded-sm bg-success/20 border border-success/40 text-green-400 text-[10px] font-semibold uppercase">
+                                Checked In
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         </div>
       </main>

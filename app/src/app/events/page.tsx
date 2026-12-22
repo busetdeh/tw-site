@@ -72,9 +72,10 @@ export default async function EventsPage() {
               {publishedEvents.map((ev) => {
                 const cover = ev.cover_image || "/images/events/image_1.png";
                 return (
-                  <article
+                  <Link
                     key={ev.id}
-                    className="h-full bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors"
+                    href={`/events/register?event=${encodeURIComponent(ev.slug)}`}
+                    className="group h-full bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <div className="relative aspect-video bg-surface-deep border-b border-outline overflow-hidden">
                       <Image
@@ -83,7 +84,7 @@ export default async function EventsPage() {
                         fill
                         sizes="(max-width: 768px) 100vw, 33vw"
                         unoptimized={cover.startsWith("http")}
-                        className="object-cover"
+                        className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
                       />
                       <span className="absolute top-3 left-3 px-2 py-0.5 rounded-sm bg-primary text-on-primary text-[11px] font-bold uppercase tracking-wider">
                         {ev.category}
@@ -91,7 +92,7 @@ export default async function EventsPage() {
                     </div>
 
                     <div className="p-3 sm:p-5 flex flex-col gap-2 flex-1">
-                      <h2 className="font-headline text-headline-sm uppercase text-on-surface">
+                      <h2 className="font-headline text-headline-sm uppercase text-on-surface group-hover:text-primary transition-colors">
                         {ev.title}
                       </h2>
                       <p className="inline-flex items-center gap-1.5 text-xs text-on-surface-muted tabular-nums">
@@ -124,14 +125,11 @@ export default async function EventsPage() {
                           </span>
                         )}
                       </div>
-                      <Link
-                        href="/events/register"
-                        className="px-3.5 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider transition-colors"
-                      >
+                      <span className="px-3.5 py-2 rounded bg-primary group-hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider transition-colors">
                         Daftar
-                      </Link>
+                      </span>
                     </div>
-                  </article>
+                  </Link>
                 );
               })}
             </div>

@@ -337,18 +337,23 @@ export default function ShopPage() {
                 <article
                   key={item.slug}
                   className={cn(
-                    "h-full min-w-0 bg-surface-container border border-outline rounded-md overflow-hidden flex flex-col transition-colors",
+                    "group relative h-full min-w-0 bg-surface-container border border-outline rounded-md overflow-hidden flex flex-col transition-colors",
                     isRental ? "hover:border-primary" : "hover:border-outline-strong"
                   )}
                 >
-                  <Link href={detailHref} className="relative aspect-square bg-surface-deep border-b border-outline block overflow-hidden">
+                  <Link
+                    href={detailHref}
+                    aria-label={item.title}
+                    className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md"
+                  />
+                  <div className="relative aspect-square bg-surface-deep border-b border-outline block overflow-hidden">
                     <Image
                       src={item.image}
                       alt={item.title}
                       fill
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                       unoptimized={item.image.startsWith("http")}
-                      className="object-cover hover:scale-105 transition-transform duration-300"
+                      className="object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <span
                       className={cn(
@@ -360,12 +365,12 @@ export default function ShopPage() {
                     >
                       {isRental ? "RENTAL" : item.listingType === "official_merch" ? "OFFICIAL" : item.condition.toUpperCase()}
                     </span>
-                  </Link>
+                  </div>
 
                   <div className="p-3 sm:p-4 flex flex-col gap-1 flex-1">
-                    <Link href={detailHref} className="text-sm sm:text-base font-semibold leading-5 text-on-surface hover:text-primary transition-colors line-clamp-2">
+                    <h2 className="text-sm sm:text-base font-semibold leading-5 text-on-surface group-hover:text-primary transition-colors line-clamp-2">
                       {item.title}
-                    </Link>
+                    </h2>
                     <p className="text-[11px] sm:text-[13px] text-on-surface-muted line-clamp-1">
                       {item.sellerName} • {item.originCity}
                     </p>
@@ -384,12 +389,9 @@ export default function ShopPage() {
                     </span>
 
                     {isRental ? (
-                      <Link
-                        href={detailHref}
-                        className="px-2 py-1 rounded border border-outline-strong hover:border-secondary text-on-surface text-[10px] font-semibold uppercase transition-colors sm:px-3 sm:py-1.5 sm:text-xs"
-                      >
+                      <span className="px-2 py-1 rounded border border-outline-strong group-hover:border-secondary text-on-surface text-[10px] font-semibold uppercase transition-colors sm:px-3 sm:py-1.5 sm:text-xs">
                         Book
-                      </Link>
+                      </span>
                     ) : (
                       <button
                         type="button"
@@ -404,7 +406,7 @@ export default function ShopPage() {
                             variant: item.variants?.[0] ?? item.condition,
                           })
                         }
-                        className="px-2 py-1 rounded bg-primary hover:bg-primary-hover text-on-primary text-[10px] font-semibold uppercase transition-colors cursor-pointer sm:px-3 sm:py-1.5 sm:text-xs"
+                        className="relative z-20 px-2 py-1 rounded bg-primary hover:bg-primary-hover text-on-primary text-[10px] font-semibold uppercase transition-colors cursor-pointer sm:px-3 sm:py-1.5 sm:text-xs"
                       >
                         Add +
                       </button>

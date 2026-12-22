@@ -106,13 +106,16 @@ export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embed
         </div>
 
         {featuredPost && (
-          <article className="group bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden grid grid-cols-1 lg:grid-cols-12 transition-colors">
-            <Link href={`/news/${featuredPost.slug}`} className="relative lg:col-span-7 aspect-video lg:aspect-auto lg:min-h-[320px] bg-surface-deep overflow-hidden border-b lg:border-b-0 lg:border-r border-outline block">
+          <Link
+            href={`/news/${featuredPost.slug}`}
+            className="group bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden grid grid-cols-1 lg:grid-cols-12 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <div className="relative lg:col-span-7 aspect-video lg:aspect-auto lg:min-h-[320px] bg-surface-deep overflow-hidden border-b lg:border-b-0 lg:border-r border-outline block">
               <PostImage post={featuredPost} priority />
               <span className="absolute top-3 left-3 inline-flex items-center px-2 py-1 rounded-sm bg-secondary text-on-secondary text-[11px] font-semibold uppercase tracking-wider">
                 HIGHLIGHT EVENT
               </span>
-            </Link>
+            </div>
             <div className="lg:col-span-5 p-5 sm:p-6 lg:p-8 flex flex-col justify-between gap-6">
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -123,7 +126,7 @@ export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embed
                     {formatDate(featuredPost.publishedAt)} • {featuredPost.location}
                   </span>
                 </div>
-                <h2 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface text-balance">
+                <h2 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface group-hover:text-primary transition-colors text-balance">
                   {featuredPost.title}
                 </h2>
                 <p className="text-sm text-on-surface-muted text-pretty">{featuredPost.summary}</p>
@@ -133,15 +136,12 @@ export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embed
                   <span className="text-sm font-semibold text-on-surface">{featuredPost.authorName}</span>
                   <span className="text-xs text-on-surface-muted">{featuredPost.readMinutes} min read</span>
                 </div>
-                <Link
-                  href={`/news/${featuredPost.slug}`}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-10 rounded border border-secondary hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors"
-                >
+                <span className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-10 rounded border border-secondary group-hover:bg-secondary group-hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors">
                   Read Full Recap <ArrowRight className="w-4 h-4" />
-                </Link>
+                </span>
               </div>
             </div>
-          </article>
+          </Link>
         )}
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

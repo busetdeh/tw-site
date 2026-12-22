@@ -373,12 +373,17 @@ export default async function HomePage() {
                 <article
                   key={item.id}
                   className={cn(
-                    "group h-full min-w-[84%] snap-start bg-surface-container border border-outline rounded-md overflow-hidden flex flex-col transition-colors sm:min-w-0",
+                    "group relative h-full min-w-[84%] snap-start bg-surface-container border border-outline rounded-md overflow-hidden flex flex-col transition-colors sm:min-w-0",
                     item.badge === "RENTAL"
                       ? "hover:border-primary"
                       : "hover:border-outline-strong"
                   )}
                 >
+                  <Link
+                    href={item.href}
+                    aria-label={item.title}
+                    className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md"
+                  />
                   <div className="relative aspect-square bg-surface-deep overflow-hidden border-b border-outline">
                     <Image
                       src={item.image}
@@ -403,7 +408,7 @@ export default async function HomePage() {
                   </div>
 
                   <div className="p-4 flex flex-col gap-1 flex-1">
-                    <h3 className="text-base font-semibold text-on-surface">
+                    <h3 className="text-base font-semibold text-on-surface group-hover:text-primary transition-colors">
                       {item.title}
                     </h3>
                     <p className="text-[13px] text-on-surface-muted">
@@ -421,17 +426,16 @@ export default async function HomePage() {
                         {item.priceLabel}
                       </span>
                     )}
-                    <Link
-                      href={item.href}
+                    <span
                       className={cn(
                         "px-4 py-1.5 rounded text-xs font-semibold uppercase transition-colors",
                         item.ctaVariant === "primary"
-                          ? "bg-primary hover:bg-primary-hover text-on-primary"
-                          : "border border-outline-strong hover:border-secondary text-on-surface"
+                          ? "bg-primary group-hover:bg-primary-hover text-on-primary"
+                          : "border border-outline-strong group-hover:border-secondary text-on-surface"
                       )}
                     >
                       {item.ctaLabel}
-                    </Link>
+                    </span>
                   </div>
                 </article>
               ))}
@@ -523,7 +527,10 @@ export default async function HomePage() {
             </div>
 
             {/* Highlight Event Featured Card */}
-            <article className="group bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden grid grid-cols-1 lg:grid-cols-12 transition-colors">
+            <Link
+              href={highlightEventCard.href}
+              className="group bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden grid grid-cols-1 lg:grid-cols-12 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
               <div className="relative lg:col-span-7 aspect-video lg:aspect-auto lg:min-h-[320px] bg-surface-deep overflow-hidden border-b lg:border-b-0 lg:border-r border-outline">
                 <Image
                   src={highlightEventCard.image}
@@ -543,7 +550,7 @@ export default async function HomePage() {
                   <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted tabular-nums">
                     {highlightEventCard.dateLocation}
                   </span>
-                  <h3 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface text-balance">
+                  <h3 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface group-hover:text-primary transition-colors text-balance">
                     {highlightEventCard.title}
                   </h3>
                   <p className="text-sm text-on-surface-muted text-pretty">
@@ -564,15 +571,12 @@ export default async function HomePage() {
                       </div>
                     ))}
                   </div>
-                  <Link
-                    href={highlightEventCard.href}
-                    className="inline-flex items-center justify-center px-4 py-2 rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors"
-                  >
+                  <span className="inline-flex items-center justify-center px-4 py-2 rounded border border-secondary bg-transparent group-hover:bg-secondary group-hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors">
                     {highlightEventCard.ctaLabel}
-                  </Link>
+                  </span>
                 </div>
               </div>
-            </article>
+            </Link>
 
             {/* News Grid */}
             <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:px-0">
@@ -634,9 +638,10 @@ export default async function HomePage() {
 
             <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:px-0">
               {TRAINING_REPAIR_ITEMS.map((service) => (
-                <article
+                <Link
                   key={service.id}
-                  className="h-full min-w-[84%] snap-start bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors md:min-w-0"
+                  href={service.href}
+                  className="group h-full min-w-[84%] snap-start bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:min-w-0"
                 >
                   <div className="relative aspect-video bg-surface-deep overflow-hidden border-b border-outline">
                     <Image
@@ -644,7 +649,7 @@ export default async function HomePage() {
                       alt={service.imageAlt}
                       fill
                       sizes="(max-width: 768px) 100vw, 50vw"
-                      className="object-cover"
+                      className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
                     />
                     <span
                       className={cn(
@@ -658,7 +663,7 @@ export default async function HomePage() {
                     </span>
                   </div>
                   <div className="p-6 flex flex-col gap-1.5 flex-1">
-                    <h3 className="text-lg font-semibold text-on-surface">
+                    <h3 className="text-lg font-semibold text-on-surface group-hover:text-primary transition-colors">
                       {service.title}
                     </h3>
                     <p className="text-sm text-on-surface-muted">
@@ -669,19 +674,18 @@ export default async function HomePage() {
                     <span className="text-sm font-semibold text-on-surface tabular-nums">
                       {service.meta}
                     </span>
-                    <Link
-                      href={service.href}
+                    <span
                       className={cn(
                         "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider transition-colors",
                         service.ctaVariant === "primary"
-                          ? "bg-primary hover:bg-primary-hover text-on-primary"
-                          : "border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface"
+                          ? "bg-primary group-hover:bg-primary-hover text-on-primary"
+                          : "border border-secondary bg-transparent group-hover:bg-secondary group-hover:text-on-secondary text-on-surface"
                       )}
                     >
                       {service.ctaLabel}
-                    </Link>
+                    </span>
                   </div>
-                </article>
+                </Link>
               ))}
             </div>
           </div>
@@ -701,9 +705,10 @@ export default async function HomePage() {
 
             <div className="bg-surface-container border border-outline rounded-md divide-y divide-outline">
               {upcomingEvents.map((ev) => (
-                <div
+                <Link
                   key={ev.id}
-                  className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  href={ev.href}
+                  className="group p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-surface-container-high transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                 >
                   <div className="flex items-center gap-6">
                     <div
@@ -723,7 +728,7 @@ export default async function HomePage() {
                       </span>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <h3 className="text-lg font-semibold text-on-surface">
+                      <h3 className="text-lg font-semibold text-on-surface group-hover:text-primary transition-colors">
                         {ev.title}
                       </h3>
                       <p className="text-[13px] text-on-surface-muted">
@@ -731,13 +736,10 @@ export default async function HomePage() {
                       </p>
                     </div>
                   </div>
-                  <Link
-                    href={ev.href}
-                    className="inline-flex items-center justify-center px-4 py-2 rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors self-start sm:self-center"
-                  >
+                  <span className="inline-flex items-center justify-center px-4 py-2 rounded border border-secondary bg-transparent group-hover:bg-secondary group-hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors self-start sm:self-center">
                     {ev.ctaLabel}
-                  </Link>
-                </div>
+                  </span>
+                </Link>
               ))}
             </div>
           </div>
