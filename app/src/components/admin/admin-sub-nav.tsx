@@ -29,7 +29,7 @@ interface SidebarItem {
   badgeKey?: "moderation";
 }
 
-const SIDEBAR_ITEMS: SidebarItem[] = [
+const ECOMMERCE_ITEMS: SidebarItem[] = [
   { label: "Overview", href: "/admin", match: "exact", icon: BarChart3 },
   { label: "Official Inventory", href: "/admin/products", match: "prefix", icon: Package },
   { label: "Streamer Rentals", href: "/admin/rentals", match: "prefix", icon: Video },
@@ -41,12 +41,15 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
     badgeKey: "moderation",
   },
   { label: "Member Payouts", href: "/admin/payouts", match: "prefix", icon: Banknote },
-  { label: "Members & Roles", href: "/admin/members", match: "prefix", icon: Users },
+  { label: "Platform Settings", href: "/admin#fee-settings", match: "none", icon: SlidersHorizontal },
+  { label: "Live Storefront", href: "/shop", match: "none", icon: ExternalLink },
+];
+
+const CONTENT_ITEMS: SidebarItem[] = [
   { label: "Events", href: "/admin/events", match: "prefix", icon: CalendarDays },
   { label: "News & Blog", href: "/admin/news", match: "prefix", icon: Newspaper },
   { label: "Fly Spots", href: "/admin/fly-spots", match: "prefix", icon: MapPin },
-  { label: "Platform Settings", href: "/admin#fee-settings", match: "none", icon: SlidersHorizontal },
-  { label: "Live Storefront", href: "/shop", match: "none", icon: ExternalLink },
+  { label: "Members & Roles", href: "/admin/members", match: "prefix", icon: Users },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -67,63 +70,83 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       });
   }, [isAdmin, pathname]);
 
+  const renderSidebarItem = (item: SidebarItem) => {
+    const Icon = item.icon;
+    const isActive =
+      item.match === "exact"
+        ? pathname === item.href
+        : item.match === "prefix"
+          ? pathname.startsWith(item.href)
+          : false;
+
+    return (
+      <Link
+        key={item.label}
+        href={item.href}
+        className={cn(
+          "flex items-center justify-between gap-2 px-4 py-2.5 rounded transition-colors",
+          isActive
+            ? "bg-surface-container-high border border-outline text-on-surface"
+            : "hover:bg-surface-container-high text-on-surface-muted hover:text-on-surface border border-transparent"
+        )}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          {isActive && (
+            <span
+              className="w-1 h-5 bg-primary rounded-sm shrink-0"
+              aria-hidden="true"
+            />
+          )}
+          <Icon className="w-[18px] h-[18px] shrink-0" />
+          <span className="font-label text-label-md uppercase tracking-wider truncate">
+            {item.label}
+          </span>
+        </span>
+        {item.badgeKey === "moderation" && pendingCount > 0 && (
+          <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-primary text-on-primary font-label text-label-sm tabular-nums">
+            {pendingCount}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
   return (
     <main className="flex-1 py-8 lg:py-12">
       <div className="max-w-7xl mx-auto px-4 lg:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Admin Sidebar (Stitch Reference) */}
+        {/* Left Admin Sidebar (Split into 2 panels) */}
         <aside
           aria-label="Admin navigation"
-          className="lg:col-span-3 bg-surface-container border border-outline rounded-lg p-4 flex flex-col gap-1 lg:sticky lg:top-24"
+          className="lg:col-span-3 flex flex-col gap-4 lg:sticky lg:top-24"
         >
-          <div className="px-3 pb-2 mb-1 border-b border-outline flex items-center justify-between">
-            <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
-              Admin Console
-            </span>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
-              {isAdmin ? "Admin" : "Preview"}
-            </span>
-          </div>
+          {/* Panel 1: E-Commerce */}
+          <nav
+            aria-label="E-Commerce management"
+            className="bg-surface-container border border-outline rounded-lg p-4 flex flex-col gap-1"
+          >
+            <div className="px-3 pb-2 mb-1 border-b border-outline flex items-center justify-between gap-2">
+              <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
+                E-Commerce
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                {isAdmin ? "Admin" : "Preview"}
+              </span>
+            </div>
+            {ECOMMERCE_ITEMS.map(renderSidebarItem)}
+          </nav>
 
-          {SIDEBAR_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive =
-              item.match === "exact"
-                ? pathname === item.href
-                : item.match === "prefix"
-                  ? pathname.startsWith(item.href)
-                  : false;
-
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                className={cn(
-                  "flex items-center justify-between gap-2 px-4 py-2.5 rounded transition-colors",
-                  isActive
-                    ? "bg-surface-container-high border border-outline text-on-surface"
-                    : "hover:bg-surface-container-high text-on-surface-muted hover:text-on-surface border border-transparent"
-                )}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  {isActive && (
-                    <span
-                      className="w-1 h-5 bg-primary rounded-sm shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <Icon className="w-[18px] h-[18px] shrink-0" />
-                  <span className="font-label text-label-md uppercase tracking-wider truncate">
-                    {item.label}
-                  </span>
-                </span>
-                {item.badgeKey === "moderation" && pendingCount > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-primary text-on-primary font-label text-label-sm tabular-nums">
-                    {pendingCount}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
+          {/* Panel 2: Web Content Management */}
+          <nav
+            aria-label="Web content management"
+            className="bg-surface-container border border-outline rounded-lg p-4 flex flex-col gap-1"
+          >
+            <div className="px-3 pb-2 mb-1 border-b border-outline flex items-center justify-between gap-2">
+              <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
+                Web Content Management
+              </span>
+            </div>
+            {CONTENT_ITEMS.map(renderSidebarItem)}
+          </nav>
         </aside>
 
         {/* Main Content Area */}
