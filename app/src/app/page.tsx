@@ -76,12 +76,12 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+            <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 lg:grid-cols-4">
               {FEATURED_ITEMS.map((item) => (
                 <article
                   key={item.id}
                   className={cn(
-                    "group h-full bg-surface-container border border-outline rounded-md overflow-hidden flex flex-col transition-colors",
+                    "group h-full min-w-[84%] snap-start bg-surface-container border border-outline rounded-md overflow-hidden flex flex-col transition-colors sm:min-w-0",
                     item.badge === "RENTAL"
                       ? "hover:border-primary"
                       : "hover:border-outline-strong"
@@ -280,12 +280,12 @@ export default function HomePage() {
             </article>
 
             {/* News Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+            <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:px-0">
               {NEWS_ITEMS.map((item) => (
                 <Link
                   key={item.id}
                   href={item.href}
-                  className="group h-full bg-surface-container border border-outline hover:border-secondary rounded-md overflow-hidden flex flex-col transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="group h-full min-w-[84%] snap-start bg-surface-container border border-outline hover:border-secondary rounded-md overflow-hidden flex flex-col transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:min-w-0"
                 >
                   <div className="relative aspect-video bg-surface-deep overflow-hidden border-b border-outline">
                     <Image
@@ -336,11 +336,11 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+            <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:px-0">
               {TRAINING_REPAIR_ITEMS.map((service) => (
                 <article
                   key={service.id}
-                  className="h-full bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors"
+                  className="h-full min-w-[84%] snap-start bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors md:min-w-0"
                 >
                   <div className="relative aspect-video bg-surface-deep overflow-hidden border-b border-outline">
                     <Image
@@ -468,12 +468,12 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+            <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0">
               {HOME_GALLERY_HIGHLIGHTS.map((shot) => (
                 <Link
                   key={shot.id}
                   href={shot.href}
-                  className="group h-full bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors"
+                  className="group h-full min-w-[84%] snap-start bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors md:min-w-0"
                 >
                   <div className="relative aspect-video bg-surface-deep overflow-hidden border-b border-outline">
                     <Image
@@ -532,12 +532,12 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+            <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0">
               {HOME_FLY_SPOTS.map((spot) => (
                 <Link
                   key={spot.id}
                   href={spot.href}
-                  className="group h-full bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors"
+                  className="group h-full min-w-[84%] snap-start bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden flex flex-col transition-colors md:min-w-0"
                 >
                   <div className="relative aspect-video bg-surface-deep overflow-hidden border-b border-outline">
                     <Image
