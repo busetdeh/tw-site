@@ -15,9 +15,301 @@ import {
   TRAINING_REPAIR_ITEMS,
   UPCOMING_EVENTS,
 } from "@/data/homepage";
-import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { cn, formatRupiah } from "@/lib/utils";
+import type { EventItem, FlySpot, GalleryItem, Product } from "@/types/database";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+async function loadHomeData() {
+  if (!isSupabaseConfigured()) {
+    return null;
+  }
+
+  try {
+    const supabase = await createClient();
+    const [
+      productsRes,
+      pilotsRes,
+      rigsRes,
+      eventsRes,
+      newsRes,
+      galleryRes,
+      spotsRes,
+      pilotCountRes,
+      productCountRes,
+      eventCountRes,
+      spotCountRes,
+    ] = await Promise.all([
+      supabase
+        .from("products")
+        .select("*")
+        .eq("moderation_status", "approved")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(4),
+      supabase
+        .from("public_pilots")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(3),
+      supabase.from("pilot_rigs").select("pilot_id, name, is_primary"),
+      supabase
+        .from("events")
+        .select("*")
+        .eq("is_published", true)
+        .order("event_date", { ascending: true })
+        .limit(3),
+      supabase
+        .from("news_posts")
+        .select("*")
+        .eq("is_published", true)
+        .order("is_featured", { ascending: false })
+        .order("published_at", { ascending: false })
+        .limit(3),
+      supabase
+        .from("gallery_items")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(3),
+      supabase
+        .from("fly_spots")
+        .select("*")
+        .eq("is_published", true)
+        .order("created_at", { ascending: false })
+        .limit(3),
+      supabase.from("public_pilots").select("id", { count: "exact", head: true }),
+      supabase
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("moderation_status", "approved")
+        .eq("is_active", true),
+      supabase
+        .from("events")
+        .select("id", { count: "exact", head: true })
+        .eq("is_published", true),
+      supabase
+        .from("fly_spots")
+        .select("id", { count: "exact", head: true })
+        .eq("is_published", true),
+    ]);
+
+    return {
+      products: (productsRes.data ?? []) as Product[],
+      pilots: (pilotsRes.data ?? []) as {
+        id: string;
+        callsign: string;
+        city_name: string | null;
+        specialty: string | null;
+        avatar_url: string | null;
+      }[],
+      rigs: (rigsRes.data ?? []) as {
+        pilot_id: string;
+        name: string;
+        is_primary: boolean;
+      }[],
+      events: (eventsRes.data ?? []) as EventItem[],
+      news: (newsRes.data ?? []) as {
+        id: string;
+        slug: string;
+        title: string;
+        category_label: string;
+        summary: string;
+        cover_image: string;
+        image_alt: string;
+        location: string;
+        published_at: string;
+        read_minutes: number;
+      }[],
+      gallery: (galleryRes.data ?? []) as GalleryItem[],
+      spots: (spotsRes.data ?? []) as FlySpot[],
+      counts: {
+        pilots: pilotCountRes.count ?? 0,
+        products: productCountRes.count ?? 0,
+        events: eventCountRes.count ?? 0,
+        spots: spotCountRes.count ?? 0,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export default async function HomePage() {
+  const live = await loadHomeData();
+
+  const stats =
+    live &&
+    (live.counts.pilots > 0 ||
+      live.counts.products > 0 ||
+      live.counts.events > 0 ||
+      live.counts.spots > 0)
+      ? [
+          {
+            value: live.counts.pilots > 0 ? String(live.counts.pilots) : COMMUNITY_STATS[0].value,
+            label: "Registered Pilots",
+            tabular: true,
+          },
+          {
+            value: live.counts.products > 0 ? String(live.counts.products) : COMMUNITY_STATS[1].value,
+            label: "Live Gear & Merch",
+            tabular: true,
+          },
+          {
+            value: live.counts.events > 0 ? String(live.counts.events) : COMMUNITY_STATS[2].value,
+            label: "Published Events",
+            tabular: true,
+          },
+          {
+            value: live.counts.spots > 0 ? String(live.counts.spots) : COMMUNITY_STATS[3].value,
+            label: "Verified Fly Spots",
+            tabular: true,
+          },
+        ]
+      : COMMUNITY_STATS;
+
+  const featuredItems =
+    live && live.products.length > 0
+      ? live.products.map((p) => {
+          const isRental = p.listing_type === "rental";
+          return {
+            id: p.id,
+            title: p.name,
+            seller: p.origin_city_name || "Indonesia",
+            badge: (isRental
+              ? "RENTAL"
+              : p.listing_type === "official_merch"
+                ? "OFFICIAL"
+                : "USED") as "OFFICIAL" | "USED" | "RENTAL",
+            priceLabel: isRental
+              ? `${formatRupiah(p.base_price)} / day`
+              : formatRupiah(p.base_price),
+            image: p.images?.[0] || "/images/shop/image_1.png",
+            imageAlt: p.name,
+            href: isRental ? "/rentals" : `/shop/${p.slug}`,
+            ctaLabel: isRental ? "Book" : "View",
+            ctaVariant: (isRental ? "primary" : "outline") as "primary" | "outline",
+          };
+        })
+      : FEATURED_ITEMS;
+
+  const featuredPilots =
+    live && live.pilots.length > 0
+      ? live.pilots.map((p) => {
+          const pilotRigs = live.rigs.filter((r) => r.pilot_id === p.id);
+          const primary = pilotRigs.find((r) => r.is_primary) ?? pilotRigs[0];
+          return {
+            callsign: `@${p.callsign.toUpperCase()}`,
+            location: p.city_name || "Indonesia",
+            specialty: p.specialty || "Freestyle",
+            avatar: p.avatar_url || "/images/pilots/image_1.png",
+            avatarAlt: p.callsign,
+            rigTag: primary?.name || "FPV Rig",
+            meta: `${pilotRigs.length} Rigs`,
+            href: `/pilots/${p.callsign}`,
+          };
+        })
+      : FEATURED_PILOTS;
+
+  const highlightPost = live && live.news.length > 0 ? live.news[0] : null;
+  const highlightEventCard = highlightPost
+    ? {
+        image: highlightPost.cover_image || HIGHLIGHT_EVENT.image,
+        imageAlt: highlightPost.image_alt || highlightPost.title,
+        dateLocation: `${new Date(highlightPost.published_at).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })} • ${highlightPost.location}`,
+        title: highlightPost.title,
+        summary: highlightPost.summary,
+        stats: [
+          { value: `${highlightPost.read_minutes}m`, label: "Read Time" },
+          { value: highlightPost.category_label, label: "Category" },
+        ],
+        href: `/news/${highlightPost.slug}`,
+        ctaLabel: "Read Story",
+      }
+    : HIGHLIGHT_EVENT;
+
+  const newsCards =
+    live && live.news.length > 1
+      ? live.news.slice(1, 3).map((n) => ({
+          id: n.id,
+          category: n.category_label,
+          date: new Date(n.published_at).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          }),
+          title: n.title,
+          summary: n.summary,
+          image: n.cover_image || "/images/events/image_2.png",
+          imageAlt: n.image_alt || n.title,
+          href: `/news/${n.slug}`,
+          ctaLabel: "Read Dispatch",
+        }))
+      : NEWS_ITEMS;
+
+  const upcomingEvents =
+    live && live.events.length > 0
+      ? live.events.map((ev, idx) => {
+          const d = new Date(ev.event_date);
+          const day = Number.isNaN(d.getTime()) ? "01" : String(d.getDate()).padStart(2, "0");
+          const month = Number.isNaN(d.getTime())
+            ? "FEB"
+            : d.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+          return {
+            id: ev.id,
+            day,
+            month,
+            title: ev.title,
+            details: `${ev.location}${ev.city ? `, ${ev.city}` : ""} • ${ev.registration_fee > 0 ? formatRupiah(ev.registration_fee) : "Free Entry"}`,
+            href: "/events/register",
+            ctaLabel: "Register",
+            accent: (idx === 0 ? "red" : idx === 1 ? "white" : "dark") as
+              | "red"
+              | "white"
+              | "dark",
+          };
+        })
+      : UPCOMING_EVENTS;
+
+  const galleryShots =
+    live && live.gallery.length > 0
+      ? live.gallery.map((g, idx) => ({
+          id: g.id,
+          title: g.title,
+          subtitle: g.media_type === "video" ? "Flight Reel" : "Squadron Photo",
+          badge: g.category.toUpperCase(),
+          badgeVariant: (idx === 0 ? "primary" : idx === 1 ? "light" : "muted") as
+            | "primary"
+            | "light"
+            | "muted",
+          image: g.thumbnail_url || g.media_url || "/images/gallery/image_1.png",
+          imageAlt: g.title,
+          href: "/gallery",
+        }))
+      : HOME_GALLERY_HIGHLIGHTS;
+
+  const flySpots =
+    live && live.spots.length > 0
+      ? live.spots.map((s, idx) => ({
+          id: s.id,
+          title: s.name,
+          subtitle: `${s.city} • ${s.spot_type}`,
+          badge: s.spot_type.toUpperCase(),
+          badgeVariant: (idx === 0 ? "light" : idx === 1 ? "surface" : "muted") as
+            | "light"
+            | "surface"
+            | "muted",
+          image: s.cover_image || "/images/spots/image_1.png",
+          imageAlt: s.name,
+          href: "/fly-spots",
+        }))
+      : HOME_FLY_SPOTS;
+
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
@@ -33,7 +325,7 @@ export default function HomePage() {
         >
           <div className="max-w-7xl mx-auto px-4 lg:px-6">
             <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-outline">
-              {COMMUNITY_STATS.map((stat) => (
+              {stats.map((stat) => (
                 <div
                   key={stat.label}
                   className="py-6 px-4 lg:px-6 flex flex-col items-center justify-center text-center gap-1"
@@ -77,7 +369,7 @@ export default function HomePage() {
             </div>
 
             <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 lg:grid-cols-4">
-              {FEATURED_ITEMS.map((item) => (
+              {featuredItems.map((item) => (
                 <article
                   key={item.id}
                   className={cn(
@@ -93,6 +385,7 @@ export default function HomePage() {
                       alt={item.imageAlt}
                       fill
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      unoptimized={item.image.startsWith("http")}
                       className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
                     />
                     <span
@@ -168,7 +461,7 @@ export default function HomePage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-              {FEATURED_PILOTS.map((pilot) => (
+              {featuredPilots.map((pilot) => (
                 <Link
                   key={pilot.callsign}
                   href={pilot.href}
@@ -181,6 +474,7 @@ export default function HomePage() {
                         alt={pilot.avatarAlt}
                         fill
                         sizes="64px"
+                        unoptimized={pilot.avatar.startsWith("http")}
                         className="object-cover"
                       />
                     </div>
@@ -232,10 +526,11 @@ export default function HomePage() {
             <article className="group bg-surface-container border border-outline hover:border-outline-strong rounded-md overflow-hidden grid grid-cols-1 lg:grid-cols-12 transition-colors">
               <div className="relative lg:col-span-7 aspect-video lg:aspect-auto lg:min-h-[320px] bg-surface-deep overflow-hidden border-b lg:border-b-0 lg:border-r border-outline">
                 <Image
-                  src={HIGHLIGHT_EVENT.image}
-                  alt={HIGHLIGHT_EVENT.imageAlt}
+                  src={highlightEventCard.image}
+                  alt={highlightEventCard.imageAlt}
                   fill
                   sizes="(max-width: 1024px) 100vw, 58vw"
+                  unoptimized={highlightEventCard.image.startsWith("http")}
                   className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
                 />
                 <span className="absolute top-4 left-4 inline-flex items-center px-2 py-1 rounded-sm bg-secondary text-on-secondary text-xs font-semibold uppercase tracking-wider">
@@ -246,19 +541,19 @@ export default function HomePage() {
               <div className="lg:col-span-5 p-6 lg:p-8 flex flex-col justify-between gap-6">
                 <div className="flex flex-col gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted tabular-nums">
-                    {HIGHLIGHT_EVENT.dateLocation}
+                    {highlightEventCard.dateLocation}
                   </span>
                   <h3 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface text-balance">
-                    {HIGHLIGHT_EVENT.title}
+                    {highlightEventCard.title}
                   </h3>
                   <p className="text-sm text-on-surface-muted text-pretty">
-                    {HIGHLIGHT_EVENT.summary}
+                    {highlightEventCard.summary}
                   </p>
                 </div>
 
                 <div className="pt-4 border-t border-outline flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-6">
-                    {HIGHLIGHT_EVENT.stats.map((stat) => (
+                    {highlightEventCard.stats.map((stat) => (
                       <div key={stat.label} className="flex flex-col">
                         <span className="font-headline text-headline-sm text-on-surface tabular-nums">
                           {stat.value}
@@ -270,10 +565,10 @@ export default function HomePage() {
                     ))}
                   </div>
                   <Link
-                    href={HIGHLIGHT_EVENT.href}
+                    href={highlightEventCard.href}
                     className="inline-flex items-center justify-center px-4 py-2 rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors"
                   >
-                    {HIGHLIGHT_EVENT.ctaLabel}
+                    {highlightEventCard.ctaLabel}
                   </Link>
                 </div>
               </div>
@@ -281,7 +576,7 @@ export default function HomePage() {
 
             {/* News Grid */}
             <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:px-0">
-              {NEWS_ITEMS.map((item) => (
+              {newsCards.map((item) => (
                 <Link
                   key={item.id}
                   href={item.href}
@@ -293,6 +588,7 @@ export default function HomePage() {
                       alt={item.imageAlt}
                       fill
                       sizes="(max-width: 768px) 100vw, 50vw"
+                      unoptimized={item.image.startsWith("http")}
                       className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
                     />
                   </div>
@@ -404,7 +700,7 @@ export default function HomePage() {
             </div>
 
             <div className="bg-surface-container border border-outline rounded-md divide-y divide-outline">
-              {UPCOMING_EVENTS.map((ev) => (
+              {upcomingEvents.map((ev) => (
                 <div
                   key={ev.id}
                   className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -469,7 +765,7 @@ export default function HomePage() {
             </div>
 
             <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0">
-              {HOME_GALLERY_HIGHLIGHTS.map((shot) => (
+              {galleryShots.map((shot) => (
                 <Link
                   key={shot.id}
                   href={shot.href}
@@ -481,6 +777,7 @@ export default function HomePage() {
                       alt={shot.imageAlt}
                       fill
                       sizes="(max-width: 768px) 100vw, 33vw"
+                      unoptimized={shot.image.startsWith("http")}
                       className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
                     />
                     <span
@@ -533,7 +830,7 @@ export default function HomePage() {
             </div>
 
             <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0">
-              {HOME_FLY_SPOTS.map((spot) => (
+              {flySpots.map((spot) => (
                 <Link
                   key={spot.id}
                   href={spot.href}
@@ -545,6 +842,7 @@ export default function HomePage() {
                       alt={spot.imageAlt}
                       fill
                       sizes="(max-width: 768px) 100vw, 33vw"
+                      unoptimized={spot.image.startsWith("http")}
                       className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
                     />
                     <span
