@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   youtube_url: "",
   tiktok_url: "",
   discord_url: "",
+  coming_soon_mode: true,
 };
 
 export default function AdminSiteSettingsPage() {
@@ -70,6 +71,7 @@ export default function AdminSiteSettingsPage() {
           youtube_url: s.youtube_url || "",
           tiktok_url: s.tiktok_url || "",
           discord_url: s.discord_url || "",
+          coming_soon_mode: s.coming_soon_mode ?? true,
         });
       }
       setUsingLiveData(true);
@@ -82,7 +84,10 @@ export default function AdminSiteSettingsPage() {
     fetchSettings();
   }, [fetchSettings]);
 
-  const handleChange = (key: keyof typeof DEFAULT_SETTINGS, value: string) => {
+  const handleChange = (
+    key: keyof typeof DEFAULT_SETTINGS,
+    value: string | boolean
+  ) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -108,6 +113,7 @@ export default function AdminSiteSettingsPage() {
         youtube_url: form.youtube_url.trim() || null,
         tiktok_url: form.tiktok_url.trim() || null,
         discord_url: form.discord_url.trim() || null,
+        coming_soon_mode: form.coming_soon_mode,
         updated_by: user.id,
       });
 
@@ -189,6 +195,31 @@ export default function AdminSiteSettingsPage() {
         <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Form Fields */}
           <div className="lg:col-span-7 flex flex-col gap-6">
+            <section className="bg-surface-container border border-primary/50 rounded-lg p-5 sm:p-6 flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <h2 className="font-headline text-headline-sm uppercase text-on-surface">
+                  Coming Soon Mode (Homepage Gate)
+                </h2>
+                <p className="text-xs text-on-surface-muted">
+                  Jika aktif, pengunjung non-admin melihat halaman Coming Soon di homepage. Admin yang login tetap melihat homepage penuh.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={form.coming_soon_mode}
+                onClick={() => handleChange("coming_soon_mode", !form.coming_soon_mode)}
+                className={cn(
+                  "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider shrink-0 cursor-pointer transition-colors",
+                  form.coming_soon_mode
+                    ? "bg-primary text-on-primary"
+                    : "bg-success/20 border border-success/40 text-green-400"
+                )}
+              >
+                {form.coming_soon_mode ? "Aktif (Locked)" : "Nonaktif (Live)"}
+              </button>
+            </section>
+
             <section className="bg-surface-container border border-outline rounded-lg p-5 sm:p-6 flex flex-col gap-4">
               <h2 className="font-headline text-headline-sm uppercase text-on-surface border-b border-outline pb-2">
                 Web Short Description &amp; Alamat

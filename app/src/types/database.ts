@@ -296,6 +296,7 @@ export interface SiteSettings {
   youtube_url: string | null;
   tiktok_url: string | null;
   discord_url: string | null;
+  coming_soon_mode?: boolean;
   updated_by: string | null;
   updated_at: string;
 }

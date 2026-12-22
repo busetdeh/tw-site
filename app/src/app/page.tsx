@@ -193,7 +193,8 @@ async function checkAdminAccess(): Promise<{
 export default async function HomePage() {
   const { isAdmin, siteSettings } = await checkAdminAccess();
 
-  if (!isAdmin) {
+  const isComingSoonEnabled = siteSettings?.coming_soon_mode ?? true;
+  if (isComingSoonEnabled && !isAdmin) {
     return (
       <ComingSoonPage
         shortDescription={siteSettings?.short_description}

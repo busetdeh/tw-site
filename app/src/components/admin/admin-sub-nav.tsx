@@ -14,6 +14,7 @@ import {
   MapPin,
   Newspaper,
   Package,
+  ReceiptText,
   SlidersHorizontal,
   Users,
   Video,
@@ -35,6 +36,7 @@ interface SidebarItem {
 const ECOMMERCE_ITEMS: SidebarItem[] = [
   { label: "Overview", href: "/admin", match: "exact", icon: BarChart3 },
   { label: "Official Inventory", href: "/admin/products", match: "prefix", icon: Package },
+  { label: "All Orders", href: "/admin/orders", match: "prefix", icon: ReceiptText },
   { label: "Streamer Rentals", href: "/admin/rentals", match: "prefix", icon: Video },
   {
     label: "Listing Moderation",

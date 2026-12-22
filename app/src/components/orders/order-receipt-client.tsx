@@ -4,15 +4,18 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarCheck,
   Check,
+  CheckCircle2,
   Copy,
   Loader2,
   Package,
   QrCode,
   Truck,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
@@ -48,6 +51,9 @@ interface LiveRentalCard {
 }
 
 interface LiveReceiptData {
+  orderId: string;
+  buyerId: string;
+  subOrderIds: string[];
   orderNumber: string;
   createdAt: string;
   paymentStatus: string;
@@ -129,9 +135,15 @@ export function OrderReceiptClient({
   orderNumber,
   paymentMethod,
 }: OrderReceiptClientProps) {
+  const { user } = useAuth();
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [liveData, setLiveData] = useState<LiveReceiptData | null>(null);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
 
   useEffect(() => {
     const cleanRef = orderNumber.replace(/^#/, "");
@@ -248,6 +260,9 @@ export function OrderReceiptClient({
 
         const addr = order.shipping_address || {};
         setLiveData({
+          orderId: order.id,
+          buyerId: order.buyer_id,
+          subOrderIds: subIds,
           orderNumber: order.order_number,
           createdAt: new Date(order.created_at).toLocaleString("id-ID", {
             day: "2-digit",
@@ -504,6 +519,106 @@ export function OrderReceiptClient({
                   </div>
                 ))}
               </div>
+            </section>
+          )}
+          {/* Buyer Actions: Pesanan Diterima / Ajukan Komplain */}
+          {liveData && user?.id === liveData.buyerId && (
+            <section className="bg-surface-container border border-outline rounded-lg p-5 flex flex-col gap-4">
+              <h2 className="font-headline text-headline-sm uppercase text-on-surface">
+                Konfirmasi &amp; Bantuan Pesanan
+              </h2>
+              {actionMsg && (
+                <div className="rounded bg-success/15 border border-success/40 px-3 py-2 text-xs text-green-400">
+                  {actionMsg}
+                </div>
+              )}
+              {actionErr && (
+                <div className="rounded bg-primary/15 border border-primary/40 px-3 py-2 text-xs text-primary">
+                  {actionErr}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={async () => {
+                    if (liveData.subOrderIds.length === 0) return;
+                    setActionBusy(true);
+                    setActionErr(null);
+                    const supabase = createClient();
+                    const { error } = await supabase
+                      .from("sub_orders")
+                      .update({ fulfillment_status: "completed" })
+                      .in("id", liveData.subOrderIds);
+                    setActionBusy(false);
+                    if (error) {
+                      setActionErr(error.message);
+                      return;
+                    }
+                    setActionMsg("Terima kasih! Pesanan dikonfirmasi selesai.");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-success/20 border border-success/40 hover:bg-success/30 text-green-400 text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Pesanan Diterima
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDisputeOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-primary/60 text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors"
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                  Ajukan Komplain
+                </button>
+              </div>
+
+              {disputeOpen && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!disputeReason.trim()) {
+                      setActionErr("Tuliskan alasan komplain terlebih dahulu.");
+                      return;
+                    }
+                    setActionBusy(true);
+                    setActionErr(null);
+                    const supabase = createClient();
+                    const { error } = await supabase.from("order_disputes").insert({
+                      order_id: liveData.orderId,
+                      sub_order_id: liveData.subOrderIds[0] ?? null,
+                      opened_by: user.id,
+                      reason: disputeReason.trim(),
+                      status: "open",
+                    });
+                    setActionBusy(false);
+                    if (error) {
+                      setActionErr(error.message);
+                      return;
+                    }
+                    setDisputeReason("");
+                    setDisputeOpen(false);
+                    setActionMsg(
+                      "Komplain berhasil dikirim. Tim Admin Throttle Warriors akan segera meninjau."
+                    );
+                  }}
+                  className="flex flex-col gap-3 pt-2 border-t border-outline"
+                >
+                  <textarea
+                    rows={3}
+                    value={disputeReason}
+                    onChange={(e) => setDisputeReason(e.target.value)}
+                    placeholder="Jelaskan kendala barang (rusak / kurang / tidak sesuai deskripsi)..."
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-sm text-on-surface px-3 py-2"
+                  />
+                  <button
+                    type="submit"
+                    disabled={actionBusy}
+                    className="px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer w-fit disabled:opacity-60"
+                  >
+                    Kirim Komplain
+                  </button>
+                </form>
+              )}
             </section>
           )}
         </div>
