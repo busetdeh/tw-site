@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { HeroCarousel } from "@/components/home/hero-carousel";
+import { ComingSoonPage } from "@/components/home/coming-soon";
 import {
   COMMUNITY_STATS,
   FEATURED_ITEMS,
@@ -24,6 +25,7 @@ import type {
   GalleryItem,
   HeroBanner,
   Product,
+  SiteSettings,
 } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -150,7 +152,59 @@ async function loadHomeData() {
   }
 }
 
+async function checkAdminAccess(): Promise<{
+  isAdmin: boolean;
+  siteSettings: SiteSettings | null;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { isAdmin: false, siteSettings: null };
+  }
+
+  try {
+    const supabase = await createClient();
+    const [{ data: authData }, { data: siteData }] = await Promise.all([
+      supabase.auth.getUser(),
+      supabase.from("site_settings").select("*").eq("id", "global").maybeSingle(),
+    ]);
+
+    const user = authData.user;
+    if (!user) {
+      return {
+        isAdmin: false,
+        siteSettings: (siteData as SiteSettings | null) ?? null,
+      };
+    }
+
+    const { data: profileData } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    return {
+      isAdmin: (profileData as { role?: string } | null)?.role === "admin",
+      siteSettings: (siteData as SiteSettings | null) ?? null,
+    };
+  } catch {
+    return { isAdmin: false, siteSettings: null };
+  }
+}
+
 export default async function HomePage() {
+  const { isAdmin, siteSettings } = await checkAdminAccess();
+
+  if (!isAdmin) {
+    return (
+      <ComingSoonPage
+        shortDescription={siteSettings?.short_description}
+        instagramUrl={siteSettings?.instagram_url}
+        youtubeUrl={siteSettings?.youtube_url}
+        tiktokUrl={siteSettings?.tiktok_url}
+        discordUrl={siteSettings?.discord_url}
+      />
+    );
+  }
+
   const live = await loadHomeData();
 
   const stats =
