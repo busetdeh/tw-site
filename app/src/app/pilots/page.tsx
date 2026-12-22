@@ -117,7 +117,7 @@ export default function PilotsDirectoryPage() {
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-10 flex flex-col gap-6 sm:gap-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline pb-6">
           <div className="flex flex-col gap-1">
             <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
@@ -171,12 +171,12 @@ export default function PilotsDirectoryPage() {
             No pilots match your current filter.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
             {filtered.map((pilot) => (
               <Link
                 key={pilot.slug}
                 href={`/pilots/${pilot.slug}`}
-                className="bg-surface-container border border-outline hover:border-secondary rounded-md p-6 flex flex-col justify-between gap-5 transition-colors"
+                className="bg-surface-container border border-outline hover:border-secondary rounded-md p-3 sm:p-6 flex flex-col justify-between gap-4 sm:gap-5 transition-colors"
               >
                 <div className="flex items-center gap-4">
                   <div className="relative w-16 h-16 rounded-md overflow-hidden border border-outline shrink-0 bg-surface-deep">

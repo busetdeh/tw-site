@@ -51,7 +51,7 @@ export default async function EventsPage() {
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-12">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-10 flex flex-col gap-8 sm:gap-12">
         {/* Live Published Events Schedule from Admin Dashboard */}
         {publishedEvents.length > 0 && (
           <section className="flex flex-col gap-6">
@@ -69,7 +69,7 @@ export default async function EventsPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
+            <div className="grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-2 lg:grid-cols-3 items-stretch">
               {publishedEvents.map((ev) => {
                 const cover = ev.cover_image || "/images/events/image_1.png";
                 return (
@@ -91,7 +91,7 @@ export default async function EventsPage() {
                       </span>
                     </div>
 
-                    <div className="p-5 flex flex-col gap-2 flex-1">
+                    <div className="p-3 sm:p-5 flex flex-col gap-2 flex-1">
                       <h2 className="font-headline text-headline-sm uppercase text-on-surface">
                         {ev.title}
                       </h2>

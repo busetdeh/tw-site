@@ -76,7 +76,7 @@ export default function SquadronGalleryPage() {
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-10 flex flex-col gap-6 sm:gap-8">
         <div className="border-b border-outline pb-6 flex flex-col gap-1">
           <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
             SQUADRON GALLERY
@@ -104,7 +104,7 @@ export default function SquadronGalleryPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => (
             <article
               key={item.id}
@@ -130,7 +130,7 @@ export default function SquadronGalleryPage() {
                   {item.category}
                 </span>
               </div>
-              <div className="p-4 flex items-center justify-between gap-2">
+              <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-on-surface truncate">
                     {item.title}

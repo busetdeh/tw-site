@@ -479,6 +479,38 @@ create table if not exists public.event_registrations (
 );
 
 -- ----------------------------------------------------------------------------
+-- 11b. news & events blog
+-- ----------------------------------------------------------------------------
+create table if not exists public.news_posts (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  title text not null,
+  category text not null check (category in ('recap', 'rules', 'gear', 'chapter')),
+  category_label text not null,
+  summary text not null,
+  content text not null,
+  cover_image text not null,
+  image_alt text not null,
+  location text not null default 'Indonesia',
+  published_at timestamptz not null default now(),
+  author_name text not null default 'Throttle Warriors',
+  author_avatar text,
+  read_minutes integer not null default 4 check (read_minutes > 0),
+  is_featured boolean not null default false,
+  is_published boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_news_posts_published_at on public.news_posts(published_at desc);
+create index if not exists idx_news_posts_category on public.news_posts(category);
+
+drop trigger if exists trg_news_posts_updated_at on public.news_posts;
+create trigger trg_news_posts_updated_at
+  before update on public.news_posts
+  for each row execute function public.set_updated_at();
+
+-- ----------------------------------------------------------------------------
 -- 12. Supporting Tables (RajaOngkir Cache, Fly Spots, Gallery, Repair Bench)
 -- ----------------------------------------------------------------------------
 create table if not exists public.shipping_rate_cache (
@@ -549,6 +581,7 @@ alter table public.shipping_rate_cache enable row level security;
 alter table public.fly_spots enable row level security;
 alter table public.gallery_items enable row level security;
 alter table public.repair_bookings enable row level security;
+alter table public.news_posts enable row level security;
 
 -- profiles (data privat seperti whatsapp & payout_bank_info hanya untuk owner / admin)
 drop policy if exists "profiles_select_own_or_admin" on public.profiles;
@@ -686,6 +719,14 @@ drop policy if exists "events_admin_write" on public.events;
 create policy "events_admin_write" on public.events
   for all using (public.is_admin()) with check (public.is_admin());
 
+drop policy if exists "news_posts_public_read" on public.news_posts;
+create policy "news_posts_public_read" on public.news_posts
+  for select using (is_published = true or public.is_admin());
+
+drop policy if exists "news_posts_admin_write" on public.news_posts;
+create policy "news_posts_admin_write" on public.news_posts
+  for all using (public.is_admin()) with check (public.is_admin());
+
 drop policy if exists "event_registrations_own_or_admin" on public.event_registrations;
 create policy "event_registrations_own_or_admin" on public.event_registrations
   for select using (pilot_id = auth.uid() or public.is_admin());
@@ -797,6 +838,8 @@ grant select, insert, update, delete on public.repair_bookings to authenticated;
 grant select, insert, update, delete on public.platform_settings to authenticated;
 grant select, insert, update, delete on public.events to authenticated;
 grant select, insert, update, delete on public.fly_spots to authenticated;
+grant select on public.news_posts to anon, authenticated;
+grant select, insert, update, delete on public.news_posts to authenticated;
 grant select, insert, update, delete on public.shipping_rate_cache to authenticated;
 grant execute on function public.is_admin() to anon, authenticated;
 grant execute on function public.calculate_platform_fee(integer) to anon, authenticated;

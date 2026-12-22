@@ -65,7 +65,7 @@ export default function FlySpotsPage() {
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-10 flex flex-col gap-6 sm:gap-8">
         <div className="border-b border-outline pb-6 flex flex-col gap-1">
           <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
             FLY SPOTS DIRECTORY
@@ -93,7 +93,7 @@ export default function FlySpotsPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((spot) => (
             <article
               key={spot.id}
@@ -123,7 +123,7 @@ export default function FlySpotsPage() {
                 </span>
               </div>
 
-              <div className="p-5 flex flex-col gap-2 flex-1">
+              <div className="p-3 sm:p-5 flex flex-col gap-2 flex-1">
                 <h2 className="font-headline text-headline-md uppercase text-on-surface">
                   {spot.name}
                 </h2>

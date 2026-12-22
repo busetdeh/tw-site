@@ -31,7 +31,7 @@ export default function CheckoutPage() {
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-8 lg:py-12 flex flex-col gap-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-8 lg:py-12 flex flex-col gap-5 sm:gap-6">
         <div className="flex items-center justify-between">
           <Link
             href="/shop"
@@ -53,7 +53,7 @@ export default function CheckoutPage() {
           {/* Left Forms */}
           <div className="lg:col-span-7 flex flex-col gap-6">
             {/* Contact */}
-            <section className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
+            <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
                 1. Buyer / Pilot Contact
               </h2>
@@ -65,7 +65,7 @@ export default function CheckoutPage() {
             </section>
 
             {/* Address */}
-            <section className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
+            <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
                 2. Shipping Address (RajaOngkir)
               </h2>
@@ -155,7 +155,7 @@ export default function CheckoutPage() {
             </section>
 
             {/* Payment Method */}
-            <section className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-3">
+            <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-3">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
                 4. Payment Method (Midtrans / Xendit)
               </h2>
@@ -184,7 +184,7 @@ export default function CheckoutPage() {
           </div>
 
           {/* Right Summary */}
-          <aside className="lg:col-span-5 lg:sticky lg:top-24 rounded-md bg-surface-container border border-outline p-6 flex flex-col gap-4">
+          <aside className="lg:col-span-5 lg:sticky lg:top-24 rounded-md bg-surface-container border border-outline p-4 sm:p-6 flex flex-col gap-4">
             <h2 className="font-headline text-headline-sm uppercase text-on-surface">
               ORDER SUMMARY
             </h2>

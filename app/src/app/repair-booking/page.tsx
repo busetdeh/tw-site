@@ -93,7 +93,7 @@ export default function RepairBookingPage() {
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-8">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-10 flex flex-col gap-6 sm:gap-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 flex flex-col gap-4">
             <div className="relative aspect-square rounded-md overflow-hidden border border-outline bg-surface-deep">
@@ -110,7 +110,7 @@ export default function RepairBookingPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-md bg-surface-container border border-outline p-6 sm:p-8 flex flex-col gap-6">
+          <div className="lg:col-span-7 rounded-md bg-surface-container border border-outline p-4 sm:p-8 flex flex-col gap-5 sm:gap-6">
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                 Service &amp; Coaching

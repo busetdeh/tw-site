@@ -120,7 +120,7 @@ export default async function PilotProfilePage({
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-8 lg:py-12 flex flex-col gap-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-8 lg:py-12 flex flex-col gap-6 sm:gap-8">
         <Link
           href="/pilots"
           className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface w-fit"
@@ -130,7 +130,7 @@ export default async function PilotProfilePage({
         </Link>
 
         {/* Banner */}
-        <section className="relative overflow-hidden rounded-md bg-surface-container border border-outline p-6 sm:p-8 flex flex-col md:flex-row md:items-center gap-6">
+        <section className="relative overflow-hidden rounded-md bg-surface-container border border-outline p-4 sm:p-8 flex flex-col md:flex-row md:items-center gap-5 sm:gap-6">
           <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-md overflow-hidden border-2 border-primary shrink-0 bg-surface-deep">
             <Image
               src={pilot.avatar}

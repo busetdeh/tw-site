@@ -164,7 +164,7 @@ export default function EventRegisterPage() {
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-6">
+      <main className="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-10 flex flex-col gap-5 sm:gap-6">
         <Link
           href="/events"
           className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface w-fit"
@@ -173,7 +173,7 @@ export default function EventRegisterPage() {
           Back to Events
         </Link>
 
-        <div className="rounded-md bg-surface-container border border-outline p-6 sm:p-8 flex flex-col gap-6">
+        <div className="rounded-md bg-surface-container border border-outline p-4 sm:p-8 flex flex-col gap-5 sm:gap-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-primary">
@@ -202,7 +202,7 @@ export default function EventRegisterPage() {
           )}
 
           {submittedQr ? (
-            <div className="p-6 rounded-md bg-surface border border-success/40 flex flex-col items-center text-center gap-3">
+            <div className="p-4 sm:p-6 rounded-md bg-surface border border-success/40 flex flex-col items-center text-center gap-3">
               <CheckCircle2 className="w-10 h-10 text-green-500" />
               <h2 className="font-headline text-headline-md uppercase">RSVP Confirmed</h2>
               <p className="text-sm text-on-surface-muted">

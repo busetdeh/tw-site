@@ -10,7 +10,7 @@ Panduan cepat menghubungkan aplikasi Next.js di folder `app/` ke project Supabas
 1. Di Supabase Dashboard, buka **SQL Editor → New Query**.
 2. Copy seluruh isi file [schema.sql](./schema.sql), lalu klik **Run**.
    Script ini otomatis membuat:
-   - Semua **11 tabel inti PRD** + tabel pendukung (`shipping_rate_cache`, `fly_spots`, `gallery_items`, `repair_bookings`).
+   - Semua tabel inti PRD + tabel pendukung (`shipping_rate_cache`, `fly_spots`, `gallery_items`, `repair_bookings`, `news_posts`).
    - **Constraint Anti-Double Booking** (`EXCLUDE USING gist`) pada `rental_bookings`.
    - **Constraint Deposit Wajib** (`deposit_amount > 0`) untuk semua unit `rental`.
    - **Trigger Moderasi Wajib** agar member non-admin tidak bisa *self-approve* listing.
@@ -36,3 +36,7 @@ where callsign = 'callsign_kamu';
 
 ## 5. Optimasi Storage Gratis
 Gunakan helper `uploadUserImage()` di `src/lib/supabase/storage.ts` agar setiap gambar otomatis dikompres ke **WebP** (maks. `1280px`) di browser sebelum diunggah.
+
+## 6. News & Events Blog
+
+Halaman blog tersedia di `/news` dan membaca artikel published dari tabel `news_posts`. Jika project Supabase belum memiliki tabel ini, jalankan migration [20261222_news_posts.sql](./migrations/20261222_news_posts.sql) melalui SQL Editor.

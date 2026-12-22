@@ -12,6 +12,7 @@ const NAV_LINKS = [
   { label: "Fly Spots", href: "/fly-spots" },
   { label: "Gallery", href: "/gallery" },
   { label: "Events", href: "/events" },
+  { label: "News", href: "/news" },
   { label: "Marketplace", href: "/shop" },
   { label: "Rent Gear", href: "/rentals" },
 ];
