@@ -198,7 +198,11 @@ export interface FlySpot {
   name: string;
   city: string;
   spot_type: string;
+  difficulty?: string;
+  access_type?: string;
+  best_time?: string | null;
   coordinates: string | null;
+  map_embed_url?: string | null;
   description: string | null;
   cover_image: string | null;
   safety_notes: string | null;

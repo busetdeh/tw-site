@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import Image from "next/image";
-import { Clock, MapPin } from "lucide-react";
+import { ArrowRight, Clock, MapPin } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { FLY_SPOTS } from "@/data/mock-data";
@@ -15,6 +16,7 @@ const SPOT_TYPES = ["All", "Bando", "Indoor Arena", "Mountain Ridge", "Open Fiel
 
 interface DisplaySpot {
   id: string;
+  slug: string;
   name: string;
   city: string;
   type: string;
@@ -42,20 +44,22 @@ export default function FlySpotsPage() {
         setLiveSpots(
           (data as DbFlySpot[]).map((s) => ({
             id: s.id,
+            slug: s.slug,
             name: s.name,
             city: s.city,
             type: s.spot_type || "Open Field",
-            difficulty: "Intermediate",
-            access: "Public",
+            difficulty: s.difficulty || "Intermediate",
+            access: s.access_type || "Public",
             description: s.description || "Spot FPV komunitas Throttle Warriors.",
             image: s.cover_image || "/images/spots/image_1.png",
-            bestTime: s.safety_notes || "Pagi / Sore",
+            bestTime: s.best_time || s.safety_notes || "Pagi / Sore",
           }))
         );
       });
   }, []);
 
-  const spots: DisplaySpot[] = liveSpots ?? FLY_SPOTS;
+  const spots: DisplaySpot[] =
+    liveSpots ?? FLY_SPOTS.map((s) => ({ ...s, slug: s.id }));
   const filtered =
     typeFilter === "All"
       ? spots
@@ -65,13 +69,13 @@ export default function FlySpotsPage() {
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-10 flex flex-col gap-6 sm:gap-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-8">
         <div className="border-b border-outline pb-6 flex flex-col gap-1">
           <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
             FLY SPOTS DIRECTORY
           </h1>
           <p className="text-sm text-on-surface-muted">
-            Community-verified FPV locations across Indonesia with difficulty ratings and access notes.
+            Community-verified FPV locations across Indonesia with difficulty ratings, safety notes, and interactive maps.
           </p>
         </div>
 
@@ -93,20 +97,21 @@ export default function FlySpotsPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filtered.map((spot) => (
-            <article
+            <Link
               key={spot.id}
-              className="rounded-md bg-surface-container border border-outline hover:border-outline-strong overflow-hidden flex flex-col transition-colors"
+              href={`/fly-spots/${spot.slug}`}
+              className="group rounded-md bg-surface-container border border-outline hover:border-secondary overflow-hidden flex flex-col transition-colors"
             >
-              <div className="relative aspect-video bg-surface-deep border-b border-outline">
+              <div className="relative aspect-video bg-surface-deep border-b border-outline overflow-hidden">
                 <Image
                   src={spot.image}
                   alt={spot.name}
                   fill
                   sizes="(max-width: 768px) 100vw, 33vw"
                   unoptimized={spot.image.startsWith("http")}
-                  className="object-cover"
+                  className="object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <span className="absolute top-3 left-3 px-2 py-1 rounded-sm bg-secondary text-on-secondary text-xs font-semibold uppercase">
                   {spot.type}
@@ -123,24 +128,29 @@ export default function FlySpotsPage() {
                 </span>
               </div>
 
-              <div className="p-3 sm:p-5 flex flex-col gap-2 flex-1">
-                <h2 className="font-headline text-headline-md uppercase text-on-surface">
+              <div className="p-5 flex flex-col gap-2 flex-1">
+                <h2 className="font-headline text-headline-md uppercase text-on-surface group-hover:text-primary transition-colors">
                   {spot.name}
                 </h2>
                 <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase text-on-surface-muted">
                   <MapPin className="w-3.5 h-3.5 text-primary" />
                   {spot.city} • {spot.access}
                 </p>
-                <p className="text-sm text-on-surface-muted leading-5 pt-1">
+                <p className="text-sm text-on-surface-muted leading-5 pt-1 line-clamp-3">
                   {spot.description}
                 </p>
               </div>
 
-              <div className="px-5 py-3 border-t border-outline flex items-center gap-2 text-xs text-on-surface-muted">
-                <Clock className="w-3.5 h-3.5" />
-                <span>Best window: {spot.bestTime}</span>
+              <div className="px-5 py-3 border-t border-outline flex items-center justify-between gap-2 text-xs text-on-surface-muted">
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{spot.bestTime}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 font-semibold uppercase text-primary shrink-0">
+                  Map <ArrowRight className="w-3.5 h-3.5" />
+                </span>
               </div>
-            </article>
+            </Link>
           ))}
         </div>
       </main>
