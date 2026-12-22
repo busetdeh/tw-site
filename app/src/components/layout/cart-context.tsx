@@ -26,26 +26,7 @@ interface CartContextValue {
   removeItem: (id: string) => void;
 }
 
-const INITIAL_ITEMS: CartItem[] = [
-  {
-    id: "tw-carbon-pit-tee-L",
-    title: "TW Carbon Pit Tee",
-    seller: "Official TW • Jakarta",
-    price: 225000,
-    quantity: 1,
-    image: "/images/shop/image_1.png",
-    variant: "Size L",
-  },
-  {
-    id: "t-motor-f60-pro-v-1950",
-    title: "T-Motor F60 Pro V 1950KV",
-    seller: "@VortexFPV • Bandung",
-    price: 450000,
-    quantity: 1,
-    image: "/images/product/image_1.png",
-    variant: "Used • Like New",
-  },
-];
+const INITIAL_ITEMS: CartItem[] = [];
 
 const CartContext = createContext<CartContextValue | null>(null);
 
