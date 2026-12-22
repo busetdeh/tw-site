@@ -284,3 +284,18 @@ export interface HeroBanner {
   created_at: string;
   updated_at: string;
 }
+
+export interface SiteSettings {
+  id: "global";
+  short_description: string;
+  address: string;
+  operating_hours: string;
+  contact_whatsapp: string | null;
+  contact_email: string | null;
+  instagram_url: string | null;
+  youtube_url: string | null;
+  tiktok_url: string | null;
+  discord_url: string | null;
+  updated_by: string | null;
+  updated_at: string;
+}

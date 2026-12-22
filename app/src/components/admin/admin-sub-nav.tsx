@@ -9,6 +9,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   ExternalLink,
+  Globe,
   Image as ImageIcon,
   MapPin,
   Newspaper,
@@ -52,6 +53,7 @@ const CONTENT_ITEMS: SidebarItem[] = [
   { label: "News & Blog", href: "/admin/news", match: "prefix", icon: Newspaper },
   { label: "Fly Spots", href: "/admin/fly-spots", match: "prefix", icon: MapPin },
   { label: "Members & Roles", href: "/admin/members", match: "prefix", icon: Users },
+  { label: "Site Info & Social", href: "/admin/site-settings", match: "prefix", icon: Globe },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
