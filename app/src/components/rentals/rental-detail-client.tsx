@@ -266,6 +266,7 @@ export function RentalDetailClient({ unit }: { unit: RentalDetailData }) {
           onClick={() =>
             addItem({
               id: `${unit.slug}-${startDate}-${endDate}`,
+              slug: unit.slug,
               title: unit.title,
               seller: `TW Basecamp (${startDate} → ${endDate})`,
               price: unit.dailyRate,
@@ -274,6 +275,8 @@ export function RentalDetailClient({ unit }: { unit: RentalDetailData }) {
               variant: `${days} Days Rental`,
               isRental: true,
               rentalDays: days,
+              startDate,
+              endDate,
               depositAmount: unit.depositAmount,
             })
           }

@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
+import { EventQrScanner } from "@/components/admin/event-qr-scanner";
 import type { SimpleEventOption } from "@/components/admin/event-registration-forms-manager";
 
 interface EventRegistrationRow {
@@ -315,6 +316,26 @@ export function EventRegistrationsList({
     });
   }, [rows, eventFilter, paymentFilter, search]);
 
+  const handleScanCheckIn = useCallback(
+    async (rawCode: string) => {
+      const normalized = rawCode.replace(/^#/, "").trim().toUpperCase();
+      const match = rows.find(
+        (r) => r.qrCodeRef.replace(/^#/, "").trim().toUpperCase() === normalized
+      );
+      if (!match) {
+        setErrorMsg(`Kode QR "${rawCode}" tidak ditemukan di daftar pendaftar.`);
+        return;
+      }
+      if (match.checkedInAt) {
+        showToast(`${match.pilotCallsign} (${match.qrCodeRef}) sudah check-in sebelumnya.`);
+        return;
+      }
+      await handleToggleCheckIn(match);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, isAdmin]
+  );
+
   const checkedInCount = rows.filter((r) => Boolean(r.checkedInAt)).length;
   const pendingPaymentCount = rows.filter((r) => r.paymentStatus === "pending").length;
 
@@ -356,6 +377,9 @@ export function EventRegistrationsList({
           {errorMsg}
         </div>
       )}
+
+      {/* QR Camera Scanner & Manual Check-In */}
+      <EventQrScanner onScanCode={handleScanCheckIn} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">

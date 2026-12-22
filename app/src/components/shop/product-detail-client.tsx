@@ -143,6 +143,7 @@ export function ProductDetailClient({ item }: { item: MarketplaceItem }) {
               onClick={() =>
                 addItem({
                   id: `${item.slug}-${selectedVariant}`,
+                  slug: item.slug,
                   title: item.title,
                   seller: `${item.sellerName} • ${item.originCity}`,
                   price: item.price,

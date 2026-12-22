@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -8,18 +8,63 @@ import {
   CalendarCheck,
   Check,
   Copy,
+  Loader2,
   Package,
   QrCode,
   Truck,
 } from "lucide-react";
-import { formatRupiah } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { cn, formatRupiah } from "@/lib/utils";
+import type { Order, OrderItem, Product, RentalBooking, SubOrder } from "@/types/database";
 
 interface OrderReceiptClientProps {
   orderNumber: string;
   paymentMethod?: string;
 }
 
-const ORDER_ITEMS = [
+interface LiveOrderItemCard {
+  id: string;
+  badge: string;
+  badgeClass: string;
+  meta: string;
+  title: string;
+  sub: string;
+  price: number;
+  status: string;
+  image: string;
+}
+
+interface LiveRentalCard {
+  id: string;
+  badge: string;
+  badgeClass: string;
+  date: string;
+  title: string;
+  sub: string;
+  price: number;
+  status: string;
+  image: string;
+}
+
+interface LiveReceiptData {
+  orderNumber: string;
+  createdAt: string;
+  paymentStatus: string;
+  paymentMethod: string;
+  subtotal: number;
+  shippingTotal: number;
+  depositTotal: number;
+  totalAmount: number;
+  buyerName: string;
+  buyerWhatsapp: string;
+  buyerCity: string;
+  buyerAddress: string;
+  items: LiveOrderItemCard[];
+  rentals: LiveRentalCard[];
+}
+
+const DEMO_ITEMS: LiveOrderItemCard[] = [
   {
     id: "item-1",
     badge: "OFFICIAL TW",
@@ -44,7 +89,7 @@ const ORDER_ITEMS = [
   },
 ];
 
-const BOOKINGS = [
+const DEMO_BOOKINGS: LiveRentalCard[] = [
   {
     id: "book-1",
     badge: "RENTAL #RNT-409",
@@ -56,23 +101,28 @@ const BOOKINGS = [
     status: "Slot Confirmed",
     image: "/images/orders/image_3.png",
   },
-  {
-    id: "book-2",
-    badge: "BENCH #REP-118",
-    badgeClass: "bg-tertiary text-on-tertiary border border-outline-strong",
-    date: "22 Dec 2026 • 13:00 WIB",
-    title: "Build, Soldering & Blackbox PID Tune",
-    sub: 'Rig: Apex 5" Freestyle • Technician: @GarudaFPV',
-    price: 150000,
-    status: "Booked",
-    image: "/images/orders/image_4.png",
-  },
 ];
 
 const METHOD_LABELS: Record<string, string> = {
   qris: "QRIS Instant",
-  va: "BCA Virtual Account",
+  va: "Virtual Account",
   ewallet: "GoPay / OVO E-Wallet",
+};
+
+const PAYMENT_STATUS_LABEL: Record<string, { label: string; className: string }> = {
+  paid: { label: "PAID • VERIFIED", className: "bg-secondary text-on-secondary" },
+  pending: {
+    label: "WAITING PAYMENT",
+    className: "bg-amber-500/20 border border-amber-500/40 text-amber-300",
+  },
+  expired: {
+    label: "EXPIRED",
+    className: "bg-primary/15 border border-primary/40 text-primary",
+  },
+  failed: {
+    label: "FAILED",
+    className: "bg-primary/15 border border-primary/40 text-primary",
+  },
 };
 
 export function OrderReceiptClient({
@@ -80,12 +130,171 @@ export function OrderReceiptClient({
   paymentMethod,
 }: OrderReceiptClientProps) {
   const [copied, setCopied] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [liveData, setLiveData] = useState<LiveReceiptData | null>(null);
 
-  const displayRef = orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`;
-  const methodLabel =
-    (paymentMethod && METHOD_LABELS[paymentMethod.toLowerCase()]) ||
-    "BCA Virtual Account";
-  const shortCode = orderNumber.replace(/^#/, "").split("-").pop() || "0891";
+  useEffect(() => {
+    const cleanRef = orderNumber.replace(/^#/, "");
+    if (!isSupabaseConfigured() || cleanRef === "TW-2026-0891") {
+      setLoading(false);
+      return;
+    }
+
+    const loadOrder = async () => {
+      try {
+        const supabase = createClient();
+        const { data: orderRaw } = await supabase
+          .from("orders")
+          .select("*")
+          .eq("order_number", cleanRef)
+          .maybeSingle();
+
+        if (!orderRaw) {
+          setLoading(false);
+          return;
+        }
+
+        const order = orderRaw as Order;
+        const { data: subRaw } = await supabase
+          .from("sub_orders")
+          .select("*")
+          .eq("order_id", order.id);
+        const subOrders = (subRaw ?? []) as SubOrder[];
+        const subIds = subOrders.map((s) => s.id);
+        const subMap = new Map(subOrders.map((s) => [s.id, s]));
+
+        const [itemsRes, bookingsRes] = await Promise.all([
+          subIds.length > 0
+            ? supabase.from("order_items").select("*").in("sub_order_id", subIds)
+            : Promise.resolve({ data: [] }),
+          subIds.length > 0
+            ? supabase.from("rental_bookings").select("*").in("sub_order_id", subIds)
+            : Promise.resolve({ data: [] }),
+        ]);
+
+        const orderItems = (itemsRes.data ?? []) as OrderItem[];
+        const rentalBookings = (bookingsRes.data ?? []) as RentalBooking[];
+
+        const prodIds = Array.from(
+          new Set([
+            ...orderItems.map((i) => i.product_id),
+            ...rentalBookings.map((r) => r.product_id),
+          ])
+        );
+        const prodMap = new Map<string, Product>();
+        if (prodIds.length > 0) {
+          const { data: prods } = await supabase
+            .from("products")
+            .select("*")
+            .in("id", prodIds);
+          for (const p of (prods ?? []) as Product[]) {
+            prodMap.set(p.id, p);
+          }
+        }
+
+        const sellerIds = Array.from(new Set(subOrders.map((s) => s.seller_id)));
+        const sellerMap = new Map<string, string>();
+        if (sellerIds.length > 0) {
+          const { data: pilots } = await supabase
+            .from("public_pilots")
+            .select("id, callsign")
+            .in("id", sellerIds);
+          for (const p of (pilots ?? []) as { id: string; callsign: string }[]) {
+            sellerMap.set(p.id, `@${p.callsign}`);
+          }
+        }
+
+        const rentalSubIds = new Set(rentalBookings.map((b) => b.sub_order_id).filter(Boolean));
+        const itemCards: LiveOrderItemCard[] = orderItems
+          .filter((i) => !rentalSubIds.has(i.sub_order_id))
+          .map((i) => {
+            const prod = prodMap.get(i.product_id);
+            const sub = subMap.get(i.sub_order_id);
+            const sellerLabel = sub ? sellerMap.get(sub.seller_id) || "Seller" : "TW";
+            const isOfficial = prod?.listing_type === "official_merch";
+            return {
+              id: i.id,
+              badge: isOfficial ? "OFFICIAL TW" : "MEMBER SPAREPART",
+              badgeClass: isOfficial
+                ? "bg-secondary text-on-secondary"
+                : "bg-tertiary text-on-tertiary border border-outline-strong",
+              meta: `${i.custom_notes ? `${i.custom_notes} • ` : ""}Qty ${i.quantity}`,
+              title: prod?.name || "Marketplace Item",
+              sub: `Seller: ${sellerLabel} • ${sub?.courier || "Courier"}${
+                sub?.tracking_number ? ` • Resi: ${sub.tracking_number}` : ""
+              }`,
+              price: i.unit_price * i.quantity,
+              status: (sub?.fulfillment_status || "waiting_payment").replace(/_/g, " "),
+              image: prod?.images?.[0] || "/images/orders/image_1.png",
+            };
+          });
+
+        const rentalCards: LiveRentalCard[] = rentalBookings.map((b) => {
+          const prod = prodMap.get(b.product_id);
+          return {
+            id: b.id,
+            badge: `RENTAL #${b.id.slice(0, 6).toUpperCase()}`,
+            badgeClass: "bg-surface border border-primary text-on-surface",
+            date: `${b.start_date} → ${b.end_date} (${b.total_days} Days)`,
+            title: prod?.name || "Streamer Gear Unit",
+            sub: `${formatRupiah(b.daily_rate)}/day • Refundable Deposit ${formatRupiah(
+              b.deposit_amount
+            )}`,
+            price: b.daily_rate * b.total_days,
+            status: b.rental_status.replace(/_/g, " "),
+            image: prod?.images?.[0] || "/images/orders/image_3.png",
+          };
+        });
+
+        const addr = order.shipping_address || {};
+        setLiveData({
+          orderNumber: order.order_number,
+          createdAt: new Date(order.created_at).toLocaleString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          paymentStatus: order.payment_status,
+          paymentMethod: order.payment_method || paymentMethod || "qris",
+          subtotal: order.subtotal,
+          shippingTotal: order.shipping_total,
+          depositTotal: order.deposit_total,
+          totalAmount: order.total_amount,
+          buyerName: addr.full_name || "Pilot",
+          buyerWhatsapp: addr.whatsapp || "—",
+          buyerCity: addr.city || "Indonesia",
+          buyerAddress: addr.address || "—",
+          items: itemCards,
+          rentals: rentalCards,
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadOrder();
+  }, [orderNumber, paymentMethod]);
+
+  const isLive = Boolean(liveData);
+  const displayRef = `#${(liveData?.orderNumber ?? orderNumber).replace(/^#/, "")}`;
+  const methodKey = (liveData?.paymentMethod ?? paymentMethod ?? "va").toLowerCase();
+  const methodLabel = METHOD_LABELS[methodKey] || methodKey.toUpperCase();
+  const statusInfo =
+    PAYMENT_STATUS_LABEL[liveData?.paymentStatus ?? "paid"] ??
+    PAYMENT_STATUS_LABEL.pending;
+  const items = liveData ? liveData.items : DEMO_ITEMS;
+  const bookings = liveData ? liveData.rentals : DEMO_BOOKINGS;
+  const subtotal = liveData
+    ? liveData.subtotal
+    : DEMO_ITEMS.reduce((s, i) => s + i.price, 0) +
+      DEMO_BOOKINGS.reduce((s, b) => s + b.price, 0);
+  const shippingTotal = liveData ? liveData.shippingTotal : 24000;
+  const depositTotal = liveData ? liveData.depositTotal : 200000;
+  const grandTotal = liveData
+    ? liveData.totalAmount
+    : subtotal + shippingTotal + depositTotal;
 
   const handleCopy = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -95,9 +304,18 @@ export function OrderReceiptClient({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  if (loading) {
+    return (
+      <div className="max-w-7xl w-full mx-auto px-4 lg:px-6 py-20 flex items-center justify-center gap-2 text-sm text-on-surface-muted">
+        <Loader2 className="w-5 h-5 animate-spin text-primary" />
+        Memuat detail invoice {displayRef}...
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-7xl w-full mx-auto px-4 lg:px-6 py-8 lg:py-16 flex flex-col gap-8">
-      {/* Top Back & Receipt Header */}
+      {/* Header */}
       <div className="flex flex-col gap-4 border-b border-outline pb-6">
         <Link
           href="/dashboard"
@@ -110,11 +328,19 @@ export function OrderReceiptClient({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="flex flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-1 rounded-sm bg-secondary text-on-secondary font-label text-label-sm uppercase tracking-wider">
-                PAID • VERIFIED
+              <span
+                className={cn(
+                  "px-2 py-1 rounded-sm font-label text-label-sm uppercase tracking-wider",
+                  statusInfo.className
+                )}
+              >
+                {statusInfo.label}
+              </span>
+              <span className="px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                {isLive ? "Supabase Live" : "Demo Invoice"}
               </span>
               <span className="font-label text-label-md uppercase text-on-surface-muted tabular-nums">
-                21 DEC 2026 • 14:22 WIB
+                {liveData ? `${liveData.createdAt} WIB` : "21 DEC 2026 • 14:22 WIB"}
               </span>
             </div>
             <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface mt-1">
@@ -149,251 +375,183 @@ export function OrderReceiptClient({
         </div>
       </div>
 
-      {/* Main 12-Col Receipt Layout */}
+      {/* Main Content */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left 8 Columns */}
         <div className="lg:col-span-8 flex flex-col gap-6">
-          {/* Buyer & Fulfillment Info */}
-          <section
-            aria-label="Buyer and fulfillment details"
-            className="bg-surface-container border border-outline rounded-lg p-6 grid grid-cols-1 sm:grid-cols-3 gap-6"
-          >
+          {/* Buyer Info */}
+          <section className="bg-surface-container border border-outline rounded-lg p-6 grid grid-cols-1 sm:grid-cols-3 gap-6">
             <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm uppercase text-on-surface-muted">
                 Buyer / Pilot
               </span>
-              <span className="font-title text-title-md text-on-surface">
-                Raka Pratama
+              <span className="text-sm font-semibold text-on-surface">
+                {liveData ? liveData.buyerName : "Rama Pratama"}
               </span>
-              <span className="font-body text-body-sm text-on-surface-muted">
-                @VortexFPV • Jakarta Selatan
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="font-label text-label-sm uppercase text-on-surface-muted">
-                Shipping Address
-              </span>
-              <span className="font-title text-title-md text-on-surface">
-                Kemang Raya No. 48
-              </span>
-              <span className="font-body text-body-sm text-on-surface-muted">
-                Jakarta Selatan 12730 • JNE YES
+              <span className="text-xs text-on-surface-muted tabular-nums">
+                {liveData ? liveData.buyerWhatsapp : "0812-3456-7890"}
               </span>
             </div>
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1 sm:col-span-2">
               <span className="font-label text-label-sm uppercase text-on-surface-muted">
-                Basecamp Pickup
+                Shipping / Delivery Address
               </span>
-              <span className="font-title text-title-md text-on-surface">
-                TW Basecamp Jaksel
-              </span>
-              <span className="font-body text-body-sm text-on-surface-muted tabular-nums">
-                Mon–Sun • 10:00–20:00 WIB
+              <span className="text-sm text-on-surface">
+                {liveData
+                  ? `${liveData.buyerAddress} • ${liveData.buyerCity}`
+                  : "Jl. Kemang Raya No. 42, Jakarta Selatan"}
               </span>
             </div>
           </section>
 
-          {/* Marketplace & Official Merch Items */}
-          <section
-            aria-label="Purchased items"
-            className="bg-surface-container border border-outline rounded-lg overflow-hidden"
-          >
-            <header className="px-6 py-4 border-b border-outline flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Package className="w-5 h-5 text-on-surface" />
+          {/* Marketplace Items */}
+          {items.length > 0 && (
+            <section className="bg-surface-container border border-outline rounded-lg p-6 flex flex-col gap-4">
+              <div className="flex items-center gap-2 border-b border-outline pb-3">
+                <Package className="w-4 h-4 text-primary" />
                 <h2 className="font-headline text-headline-sm uppercase text-on-surface">
-                  MARKETPLACE &amp; MERCH ORDERS
+                  Marketplace Items ({items.length})
                 </h2>
               </div>
-              <span className="px-2 py-1 rounded-sm bg-tertiary text-on-tertiary border border-outline-strong font-label text-label-sm uppercase">
-                {ORDER_ITEMS.length} ITEMS
-              </span>
-            </header>
 
-            <div className="divide-y divide-outline">
-              {ORDER_ITEMS.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="relative w-16 h-16 rounded overflow-hidden border border-outline bg-surface-deep shrink-0">
+              <div className="divide-y divide-outline">
+                {items.map((item) => (
+                  <div key={item.id} className="py-4 first:pt-0 last:pb-0 flex gap-4">
+                    <div className="relative w-20 h-20 rounded bg-surface-deep border border-outline overflow-hidden shrink-0">
                       <Image
                         src={item.image}
                         alt={item.title}
                         fill
-                        sizes="64px"
+                        sizes="80px"
+                        unoptimized={item.image.startsWith("http")}
                         className="object-cover"
                       />
                     </div>
-                    <div className="flex flex-col gap-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm uppercase ${item.badgeClass}`}
+                          className={cn(
+                            "px-1.5 py-0.5 rounded-sm text-[10px] font-bold uppercase",
+                            item.badgeClass
+                          )}
                         >
                           {item.badge}
                         </span>
-                        <span className="font-body text-body-sm text-on-surface-muted tabular-nums">
-                          {item.meta}
-                        </span>
+                        <span className="text-xs text-on-surface-muted">{item.meta}</span>
                       </div>
-                      <h3 className="font-title text-title-md text-on-surface">
-                        {item.title}
-                      </h3>
-                      <p className="font-body text-body-sm text-on-surface-muted">
-                        {item.sub}
-                      </p>
+                      <h3 className="text-sm font-semibold text-on-surface">{item.title}</h3>
+                      <p className="text-xs text-on-surface-muted">{item.sub}</p>
+                    </div>
+                    <div className="text-right shrink-0 flex flex-col justify-between">
+                      <span className="text-sm font-semibold text-on-surface tabular-nums">
+                        {formatRupiah(item.price)}
+                      </span>
+                      <span className="text-[11px] uppercase font-semibold text-primary">
+                        {item.status}
+                      </span>
                     </div>
                   </div>
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
-                    <span className="font-title text-title-md text-on-surface tabular-nums">
-                      {formatRupiah(item.price)}
-                    </span>
-                    <span className="px-2 py-1 rounded-sm bg-surface border border-outline-strong text-on-surface font-label text-label-sm uppercase">
-                      {item.status}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+                ))}
+              </div>
+            </section>
+          )}
 
-          {/* Gear Rental & Basecamp Bookings */}
-          <section
-            aria-label="Gear rental and service bookings"
-            className="bg-surface-container border border-outline rounded-lg overflow-hidden"
-          >
-            <header className="px-6 py-4 border-b border-outline flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CalendarCheck className="w-5 h-5 text-on-surface" />
+          {/* Rental Bookings */}
+          {bookings.length > 0 && (
+            <section className="bg-surface-container border border-outline rounded-lg p-6 flex flex-col gap-4">
+              <div className="flex items-center gap-2 border-b border-outline pb-3">
+                <CalendarCheck className="w-4 h-4 text-primary" />
                 <h2 className="font-headline text-headline-sm uppercase text-on-surface">
-                  RENTAL &amp; BASECAMP BOOKINGS
+                  Rental &amp; Bookings ({bookings.length})
                 </h2>
               </div>
-              <span className="px-2 py-1 rounded-sm bg-surface border border-primary text-on-surface font-label text-label-sm uppercase">
-                {BOOKINGS.length} BOOKINGS
-              </span>
-            </header>
 
-            <div className="divide-y divide-outline">
-              {BOOKINGS.map((booking) => (
-                <div
-                  key={booking.id}
-                  className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="relative w-16 h-16 rounded overflow-hidden border border-outline bg-surface-deep shrink-0">
+              <div className="divide-y divide-outline">
+                {bookings.map((b) => (
+                  <div key={b.id} className="py-4 first:pt-0 last:pb-0 flex gap-4">
+                    <div className="relative w-20 h-20 rounded bg-surface-deep border border-outline overflow-hidden shrink-0">
                       <Image
-                        src={booking.image}
-                        alt={booking.title}
+                        src={b.image}
+                        alt={b.title}
                         fill
-                        sizes="64px"
+                        sizes="80px"
+                        unoptimized={b.image.startsWith("http")}
                         className="object-cover"
                       />
                     </div>
-                    <div className="flex flex-col gap-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm uppercase ${booking.badgeClass}`}
+                          className={cn(
+                            "px-1.5 py-0.5 rounded-sm text-[10px] font-bold uppercase",
+                            b.badgeClass
+                          )}
                         >
-                          {booking.badge}
+                          {b.badge}
                         </span>
-                        <span className="font-body text-body-sm text-on-surface-muted tabular-nums">
-                          {booking.date}
-                        </span>
+                        <span className="text-xs text-on-surface-muted">{b.date}</span>
                       </div>
-                      <h3 className="font-title text-title-md text-on-surface">
-                        {booking.title}
-                      </h3>
-                      <p className="font-body text-body-sm text-on-surface-muted tabular-nums">
-                        {booking.sub}
-                      </p>
+                      <h3 className="text-sm font-semibold text-on-surface">{b.title}</h3>
+                      <p className="text-xs text-on-surface-muted">{b.sub}</p>
+                    </div>
+                    <div className="text-right shrink-0 flex flex-col justify-between">
+                      <span className="text-sm font-semibold text-on-surface tabular-nums">
+                        {formatRupiah(b.price)}
+                      </span>
+                      <span className="text-[11px] uppercase font-semibold text-green-400">
+                        {b.status}
+                      </span>
                     </div>
                   </div>
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
-                    <span className="font-title text-title-md text-on-surface tabular-nums">
-                      {formatRupiah(booking.price)}
-                    </span>
-                    <span className="px-2 py-1 rounded-sm bg-secondary text-on-secondary font-label text-label-sm uppercase">
-                      {booking.status}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
-        {/* Right 4 Columns: QR Pickup Pass & Payment Summary */}
-        <aside className="lg:col-span-4 flex flex-col gap-6 lg:sticky lg:top-24">
-          {/* Basecamp Verification Pass */}
-          <div className="bg-surface-container border border-outline rounded-lg p-6 flex flex-col items-center text-center gap-4">
-            <div className="w-full flex items-center justify-between border-b border-outline pb-2">
-              <span className="font-label text-label-md uppercase text-on-surface">
-                BASECAMP PICKUP PASS
-              </span>
-              <span className="font-label text-label-sm uppercase text-on-surface-muted tabular-nums">
-                TW-{shortCode}
-              </span>
+        {/* Right Summary */}
+        <aside className="lg:col-span-4 flex flex-col gap-6">
+          <div className="bg-surface-container border border-outline rounded-lg p-6 flex flex-col gap-4">
+            <h2 className="font-headline text-headline-sm uppercase text-on-surface">
+              Payment Summary
+            </h2>
+            <div className="flex flex-col gap-2 text-sm">
+              <div className="flex justify-between text-on-surface-muted">
+                <span>Subtotal</span>
+                <span className="tabular-nums text-on-surface">
+                  {formatRupiah(subtotal)}
+                </span>
+              </div>
+              <div className="flex justify-between text-on-surface-muted">
+                <span>Shipping / Handover</span>
+                <span className="tabular-nums text-on-surface">
+                  {shippingTotal === 0 ? "Free" : formatRupiah(shippingTotal)}
+                </span>
+              </div>
+              {depositTotal > 0 && (
+                <div className="flex justify-between text-on-surface-muted">
+                  <span>Security Deposit</span>
+                  <span className="tabular-nums text-primary font-medium">
+                    {formatRupiah(depositTotal)}
+                  </span>
+                </div>
+              )}
             </div>
-
-            <div className="w-36 h-36 rounded-md bg-secondary text-on-secondary flex items-center justify-center border border-outline-strong p-3">
-              <QrCode className="w-full h-full" strokeWidth={1.5} />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <span className="font-title text-title-md text-on-surface tabular-nums">
-                CODE: TW-RCPT-{shortCode}
+            <div className="pt-3 border-t border-outline flex justify-between items-baseline">
+              <span className="text-sm font-semibold uppercase tracking-wider">Total</span>
+              <span className="font-headline text-headline-md text-on-surface tabular-nums">
+                {formatRupiah(grandTotal)}
               </span>
-              <p className="font-body text-body-sm text-on-surface-muted">
-                Show this pass at TW Basecamp Jakarta Selatan to collect merch,
-                rental kits, or drop off your rig.
-              </p>
             </div>
           </div>
 
-          {/* Payment Summary */}
-          <div className="bg-surface-container border border-outline rounded-lg p-6 flex flex-col gap-4">
-            <h2 className="font-headline text-headline-sm uppercase text-on-surface border-b border-outline pb-2">
-              PAYMENT SUMMARY
-            </h2>
-
-            <div className="flex flex-col gap-2 text-body-sm font-body">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-on-surface-muted">Merch &amp; Spareparts (2)</span>
-                <span className="text-on-surface tabular-nums">Rp 3.075.000</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-on-surface-muted">Rental &amp; Repair Bookings (2)</span>
-                <span className="text-on-surface tabular-nums">Rp 600.000</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-on-surface-muted">Shipping (JNE YES • SBY–JKT)</span>
-                <span className="text-on-surface tabular-nums">Rp 24.000</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-on-surface-muted">Refundable Rental Deposit</span>
-                <span className="text-primary font-medium tabular-nums">Rp 200.000</span>
-              </div>
+          <div className="bg-surface-container border border-outline rounded-lg p-6 flex flex-col items-center text-center gap-3">
+            <div className="w-28 h-28 rounded bg-white text-black flex items-center justify-center p-2">
+              <QrCode className="w-24 h-24" />
             </div>
-
-            <div className="border-t border-outline pt-4 flex items-center justify-between gap-2">
-              <span className="font-label text-label-lg uppercase text-on-surface">
-                Total Paid
-              </span>
-              <span className="font-headline text-headline-md text-on-surface tabular-nums">
-                Rp 3.899.000
-              </span>
-            </div>
-
-            <div className="pt-1 flex flex-col gap-2">
-              <Link
-                href="/shop"
-                className="w-full inline-flex items-center justify-center px-4 py-2 min-h-[40px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface font-label text-label-md uppercase tracking-wider transition-colors"
-              >
-                Continue Shopping
-              </Link>
-            </div>
+            <p className="font-mono text-xs text-on-surface">{displayRef}</p>
+            <p className="text-xs text-on-surface-muted">
+              Tunjukkan kode referensi ini saat pengambilan barang atau serah terima alat streamer di TW Basecamp.
+            </p>
           </div>
         </aside>
       </div>

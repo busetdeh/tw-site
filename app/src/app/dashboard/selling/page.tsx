@@ -10,7 +10,34 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { uploadUserImage } from "@/lib/supabase/storage";
 import { cn, formatRupiah } from "@/lib/utils";
-import type { PlatformSettings, Product } from "@/types/database";
+import type { PlatformSettings, Product, SubOrder } from "@/types/database";
+
+interface SellerOrderRow {
+  id: string;
+  orderNumber: string;
+  buyerName: string;
+  buyerCity: string;
+  courier: string;
+  trackingNumber: string;
+  subtotal: number;
+  fulfillmentStatus: string;
+  itemsSummary: string;
+  isLive?: boolean;
+}
+
+const DEMO_SELLER_ORDERS: SellerOrderRow[] = [
+  {
+    id: "so-demo-1",
+    orderNumber: "ORD-2026-901",
+    buyerName: "@KestrelFPV",
+    buyerCity: "Jakarta Selatan",
+    courier: "JNE Reguler",
+    trackingNumber: "",
+    subtotal: 450000,
+    fulfillmentStatus: "to_process",
+    itemsSummary: "T-Motor F60 Pro V 1950KV (x1)",
+  },
+];
 
 interface SellerListingRow {
   id: string;
@@ -74,7 +101,10 @@ export default function SellerHubPage() {
   const [newImage, setNewImage] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [trackingSubmitted, setTrackingSubmitted] = useState(false);
+  const [sellerOrders, setSellerOrders] = useState<SellerOrderRow[]>(DEMO_SELLER_ORDERS);
+  const [trackingInputs, setTrackingInputs] = useState<Record<string, string>>({});
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [orderNotice, setOrderNotice] = useState<string | null>(null);
 
   const feeAmount = computeFee(newPrice, feeSettings);
   const netPayout = Math.max(0, newPrice - feeAmount);
@@ -126,6 +156,92 @@ export default function SellerHubPage() {
           })
         )
       );
+    }
+
+    // Load incoming sub_orders for this seller
+    const { data: subRaw } = await supabase
+      .from("sub_orders")
+      .select("*")
+      .eq("seller_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (subRaw && subRaw.length > 0) {
+      const subs = subRaw as SubOrder[];
+      const orderIds = Array.from(new Set(subs.map((s) => s.order_id)));
+      const subIds = subs.map((s) => s.id);
+
+      const [ordersRes, itemsRes] = await Promise.all([
+        supabase
+          .from("orders")
+          .select("id, order_number, shipping_address")
+          .in("id", orderIds),
+        supabase
+          .from("order_items")
+          .select("sub_order_id, product_id, quantity")
+          .in("sub_order_id", subIds),
+      ]);
+
+      const orderMap = new Map<
+        string,
+        { order_number: string; shipping_address: Record<string, string> }
+      >();
+      for (const o of (ordersRes.data ?? []) as {
+        id: string;
+        order_number: string;
+        shipping_address: Record<string, string>;
+      }[]) {
+        orderMap.set(o.id, o);
+      }
+
+      const prodIds = Array.from(
+        new Set(
+          (itemsRes.data ?? []).map((i) =>
+            String((i as { product_id: string }).product_id)
+          )
+        )
+      );
+      const prodNameMap = new Map<string, string>();
+      if (prodIds.length > 0) {
+        const { data: pData } = await supabase
+          .from("products")
+          .select("id, name")
+          .in("id", prodIds);
+        for (const p of (pData ?? []) as { id: string; name: string }[]) {
+          prodNameMap.set(p.id, p.name);
+        }
+      }
+
+      const summaryMap = new Map<string, string[]>();
+      for (const i of (itemsRes.data ?? []) as {
+        sub_order_id: string;
+        product_id: string;
+        quantity: number;
+      }[]) {
+        const list = summaryMap.get(i.sub_order_id) ?? [];
+        list.push(`${prodNameMap.get(i.product_id) || "Item"} (x${i.quantity})`);
+        summaryMap.set(i.sub_order_id, list);
+      }
+
+      setSellerOrders(
+        subs.map((s) => {
+          const ord = orderMap.get(s.order_id);
+          const addr = ord?.shipping_address || {};
+          return {
+            id: s.id,
+            orderNumber: ord?.order_number || s.id.slice(0, 8).toUpperCase(),
+            buyerName: addr.full_name || "Buyer",
+            buyerCity: addr.city || "Indonesia",
+            courier: s.courier || "Courier",
+            trackingNumber: s.tracking_number || "",
+            subtotal: s.subtotal,
+            fulfillmentStatus: s.fulfillment_status,
+            itemsSummary: (summaryMap.get(s.id) ?? []).join(", ") || "Order items",
+            isLive: true,
+          };
+        })
+      );
+    } else if (subRaw) {
+      setSellerOrders([]);
     }
   }, [user]);
 
@@ -351,27 +467,122 @@ export default function SellerHubPage() {
           )}
 
           {tab === "orders" && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-2">
-              <div>
-                <p className="font-semibold text-on-surface">ORD-2026-901 • Buyer @KestrelFPV</p>
-                <p className="text-xs text-on-surface-muted">
-                  T-Motor F60 Pro V 1950KV • JNE Reguler • Jakarta Selatan
+            <div className="flex flex-col gap-4">
+              {orderNotice && (
+                <div className="rounded bg-success/15 border border-success/40 px-3 py-2 text-xs text-green-400">
+                  {orderNotice}
+                </div>
+              )}
+              {sellerOrders.length === 0 ? (
+                <p className="py-8 text-center text-sm text-on-surface-muted">
+                  Belum ada pesanan masuk untuk lapakmu saat ini.
                 </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  placeholder="Input tracking # (Resi)"
-                  className="rounded bg-surface border border-outline text-xs px-3 py-2 text-on-surface focus:border-secondary focus:ring-0"
-                />
-                <button
-                  type="button"
-                  onClick={() => setTrackingSubmitted(true)}
-                  className="px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase cursor-pointer"
-                >
-                  {trackingSubmitted ? "Marked Shipped" : "Mark Shipped"}
-                </button>
-              </div>
+              ) : (
+                <div className="divide-y divide-outline">
+                  {sellerOrders.map((ord) => {
+                    const trackingVal =
+                      trackingInputs[ord.id] ?? ord.trackingNumber;
+                    return (
+                      <div
+                        key={ord.id}
+                        className="py-4 first:pt-1 last:pb-1 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                      >
+                        <div className="flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-on-surface">
+                              {ord.orderNumber} • {ord.buyerName}
+                            </p>
+                            <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline-strong text-[10px] font-semibold uppercase text-on-surface-muted">
+                              {ord.fulfillmentStatus.replace(/_/g, " ")}
+                            </span>
+                          </div>
+                          <p className="text-xs text-on-surface-muted">
+                            {ord.itemsSummary} • {ord.courier} • {ord.buyerCity} •{" "}
+                            <span className="tabular-nums text-on-surface font-medium">
+                              {formatRupiah(ord.subtotal)}
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            value={trackingVal}
+                            onChange={(e) =>
+                              setTrackingInputs((prev) => ({
+                                ...prev,
+                                [ord.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Input tracking # (Resi)"
+                            className="rounded bg-surface border border-outline text-xs px-3 py-2 text-on-surface focus:border-secondary focus:ring-0"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyOrderId === ord.id}
+                            onClick={async () => {
+                              const cleanedTracking = trackingVal.trim();
+                              if (!cleanedTracking) {
+                                setErrorMsg("Nomor resi wajib diisi sebelum menandai dikirim.");
+                                return;
+                              }
+                              setErrorMsg(null);
+                              if (!ord.isLive || !isSupabaseConfigured()) {
+                                setSellerOrders((prev) =>
+                                  prev.map((row) =>
+                                    row.id === ord.id
+                                      ? {
+                                          ...row,
+                                          trackingNumber: cleanedTracking,
+                                          fulfillmentStatus: "shipped",
+                                        }
+                                      : row
+                                  )
+                                );
+                                setOrderNotice(`Resi ${cleanedTracking} disimpan (Demo).`);
+                                return;
+                              }
+                              setBusyOrderId(ord.id);
+                              const supabase = createClient();
+                              const { error } = await supabase
+                                .from("sub_orders")
+                                .update({
+                                  tracking_number: cleanedTracking,
+                                  fulfillment_status: "shipped",
+                                })
+                                .eq("id", ord.id);
+                              setBusyOrderId(null);
+                              if (error) {
+                                setErrorMsg(error.message);
+                                return;
+                              }
+                              setSellerOrders((prev) =>
+                                prev.map((row) =>
+                                  row.id === ord.id
+                                    ? {
+                                        ...row,
+                                        trackingNumber: cleanedTracking,
+                                        fulfillmentStatus: "shipped",
+                                      }
+                                    : row
+                                )
+                              );
+                              setOrderNotice(`Pesanan ${ord.orderNumber} ditandai Shipped (Resi: ${cleanedTracking}).`);
+                            }}
+                            className="px-4 py-2 rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary text-xs font-semibold uppercase cursor-pointer"
+                          >
+                            {busyOrderId === ord.id
+                              ? "Saving..."
+                              : ord.fulfillmentStatus === "shipped"
+                                ? "Update Resi"
+                                : "Mark Shipped"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

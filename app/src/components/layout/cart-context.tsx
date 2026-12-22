@@ -10,6 +10,7 @@ import {
 
 export interface CartItem {
   id: string;
+  slug?: string;
   title: string;
   seller: string;
   price: number;
@@ -18,6 +19,8 @@ export interface CartItem {
   variant?: string;
   isRental?: boolean;
   rentalDays?: number;
+  startDate?: string;
+  endDate?: string;
   depositAmount?: number;
 }
 

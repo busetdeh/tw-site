@@ -21,10 +21,20 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
 
-const DEMO_ACTIVITY = [
-  { id: "TW-2026-0891", type: "order", item: "TW Carbon Pit Tee (L)", date: "18 Jan 2026", amount: 225000, status: "Shipped" },
-  { id: "ORD-2026-864", type: "order", item: "SpeedyBee F405 V4 Stack", date: "12 Jan 2026", amount: 1050000, status: "Completed" },
-  { id: "RNT-2026-041", type: "rental", item: "Ground Station Streamer Pack (3d)", date: "24–27 Jan 2026", amount: 650000, status: "Reserved" },
+interface MemberActivityRow {
+  id: string;
+  href: string;
+  type: "order" | "rental";
+  item: string;
+  date: string;
+  amount: number;
+  status: string;
+}
+
+const DEMO_ACTIVITY: MemberActivityRow[] = [
+  { id: "TW-2026-0891", href: "/orders/status/TW-2026-0891", type: "order", item: "TW Carbon Pit Tee (L)", date: "18 Jan 2026", amount: 225000, status: "Shipped" },
+  { id: "ORD-2026-864", href: "/orders/status/TW-2026-0891", type: "order", item: "SpeedyBee F405 V4 Stack", date: "12 Jan 2026", amount: 1050000, status: "Completed" },
+  { id: "RNT-2026-041", href: "/rentals", type: "rental", item: "Ground Station Streamer Pack (3d)", date: "24–27 Jan 2026", amount: 650000, status: "Reserved" },
 ];
 
 interface MemberEventRegistration {
@@ -57,6 +67,9 @@ export default function MemberDashboardPage() {
   const [filter, setFilter] = useState<"all" | "order" | "rental">("all");
   const [rigCount, setRigCount] = useState<number | null>(null);
   const [listingCount, setListingCount] = useState<number | null>(null);
+  const [activeOrdersCount, setActiveOrdersCount] = useState<number>(0);
+  const [pendingPayoutTotal, setPendingPayoutTotal] = useState<number>(0);
+  const [activityRows, setActivityRows] = useState<MemberActivityRow[]>([]);
   const [eventRegs, setEventRegs] = useState<MemberEventRegistration[]>([]);
 
   useEffect(() => {
@@ -77,9 +90,85 @@ export default function MemberDashboardPage() {
         .select("*")
         .eq("pilot_id", user.id)
         .order("created_at", { ascending: false }),
-    ]).then(async ([rigsRes, prodsRes, regsRes]) => {
+      supabase
+        .from("orders")
+        .select("*")
+        .eq("buyer_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(15),
+      supabase
+        .from("rental_bookings")
+        .select("*")
+        .eq("renter_id", user.id)
+        .order("start_date", { ascending: false })
+        .limit(15),
+      supabase
+        .from("seller_payouts")
+        .select("net_amount")
+        .eq("seller_id", user.id)
+        .eq("payout_status", "pending"),
+    ]).then(async ([rigsRes, prodsRes, regsRes, ordersRes, rentalsRes, payoutsRes]) => {
       setRigCount(rigsRes.count ?? 0);
       setListingCount(prodsRes.count ?? 0);
+
+      const ordersList = ordersRes.data ?? [];
+      const rentalsList = rentalsRes.data ?? [];
+      setActiveOrdersCount(
+        ordersList.filter(
+          (o) => String(o.payment_status) === "pending" || String(o.payment_status) === "paid"
+        ).length
+      );
+      setPendingPayoutTotal(
+        (payoutsRes.data ?? []).reduce(
+          (acc, p) => acc + Number((p as { net_amount: number }).net_amount || 0),
+          0
+        )
+      );
+
+      // Build live Purchases & Rentals rows
+      const rentalProdIds = Array.from(
+        new Set(rentalsList.map((r) => String(r.product_id)).filter(Boolean))
+      );
+      const prodNameMap = new Map<string, string>();
+      if (rentalProdIds.length > 0) {
+        const { data: prodData } = await supabase
+          .from("products")
+          .select("id, name")
+          .in("id", rentalProdIds);
+        for (const p of (prodData ?? []) as { id: string; name: string }[]) {
+          prodNameMap.set(p.id, p.name);
+        }
+      }
+
+      const mappedOrders: MemberActivityRow[] = ordersList.map((o) => ({
+        id: String(o.order_number),
+        href: `/orders/status/${encodeURIComponent(String(o.order_number))}`,
+        type: "order",
+        item: `Marketplace Order (${String(o.payment_method || "QRIS").toUpperCase()})`,
+        date: new Date(String(o.created_at)).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
+        amount: Number(o.total_amount || 0),
+        status: String(o.payment_status || "pending").replace(/_/g, " "),
+      }));
+
+      const mappedRentals: MemberActivityRow[] = rentalsList.map((r) => ({
+        id: `RNT-${String(r.id).slice(0, 6).toUpperCase()}`,
+        href: "/rentals",
+        type: "rental",
+        item: `${prodNameMap.get(String(r.product_id)) || "Streamer Gear"} (${Number(
+          r.total_days || 1
+        )}d)`,
+        date: `${String(r.start_date)} – ${String(r.end_date)}`,
+        amount:
+          Number(r.daily_rate || 0) * Number(r.total_days || 1) +
+          Number(r.deposit_amount || 0),
+        status: String(r.rental_status || "reserved").replace(/_/g, " "),
+      }));
+
+      setActivityRows([...mappedOrders, ...mappedRentals]);
 
       const regs = regsRes.data ?? [];
       if (regs.length === 0) {
@@ -139,10 +228,11 @@ export default function MemberDashboardPage() {
 
   const displayedEventRegs = user ? eventRegs : DEMO_EVENT_REGISTRATIONS;
 
+  const sourceActivity = user ? activityRows : DEMO_ACTIVITY;
   const rows =
     filter === "all"
-      ? DEMO_ACTIVITY
-      : DEMO_ACTIVITY.filter((a) => a.type === filter);
+      ? sourceActivity
+      : sourceActivity.filter((a) => a.type === filter);
 
   const displayCallsign = profile?.callsign
     ? `@${profile.callsign.toUpperCase()}`
@@ -256,8 +346,11 @@ export default function MemberDashboardPage() {
                 label: "Items Listed",
                 value: user ? String(listingCount ?? 0) : "3",
               },
-              { label: "Active Orders", value: user ? "0" : "2" },
-              { label: "Pending Payout", value: user ? "Rp 0" : "Rp 427k" },
+              { label: "Active Orders", value: user ? String(activeOrdersCount) : "2" },
+              {
+                label: "Pending Payout",
+                value: user ? formatRupiah(pendingPayoutTotal) : "Rp 427k",
+              },
             ].map((s) => (
               <div
                 key={s.label}
@@ -298,6 +391,11 @@ export default function MemberDashboardPage() {
               </div>
             </div>
 
+            {rows.length === 0 ? (
+              <div className="py-8 text-center text-sm text-on-surface-muted border border-dashed border-outline rounded">
+                Belum ada transaksi pembelian atau sewa.
+              </div>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="text-xs uppercase text-on-surface-muted border-b border-outline">
@@ -314,7 +412,7 @@ export default function MemberDashboardPage() {
                     <tr key={r.id}>
                       <td className="py-3 pr-4 font-mono text-xs text-on-surface-muted">
                         <Link
-                          href={`/orders/status/${r.id}`}
+                          href={r.href}
                           className="hover:text-primary underline-offset-2 hover:underline"
                         >
                           {r.id}
@@ -339,6 +437,7 @@ export default function MemberDashboardPage() {
                 </tbody>
               </table>
             </div>
+            )}
           </section>
 
           {/* Registered Events List */}

@@ -398,6 +398,7 @@ export default function ShopPage() {
                         onClick={() =>
                           addItem({
                             id: item.slug,
+                            slug: item.slug,
                             title: item.title,
                             seller: `${item.sellerName} • ${item.originCity}`,
                             price: item.price,

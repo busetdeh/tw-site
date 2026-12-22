@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Loader2,
   Lock,
   Minus,
   Plus,
@@ -28,7 +29,7 @@ const COURIER_OPTIONS = [
 export default function CheckoutPage() {
   const router = useRouter();
   const { user, profile } = useAuth();
-  const { items, hydrated, updateQty, removeItem } = useCart();
+  const { items, hydrated, updateQty, removeItem, clearCart } = useCart();
 
   // Buyer contact fields (pre-filled from logged-in profile if available)
   const [fullName, setFullName] = useState("");
@@ -42,7 +43,8 @@ export default function CheckoutPage() {
   const [sellerCouriers, setSellerCouriers] = useState<Record<string, number>>({});
   const [rentalHandovers, setRentalHandovers] = useState<Record<string, number>>({});
   const [paymentMethod, setPaymentMethod] = useState<"qris" | "va" | "ewallet">("qris");
-  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -523,30 +525,84 @@ export default function CheckoutPage() {
                 </span>
               </div>
 
-              {submitted && (
-                <div className="p-3 rounded bg-surface border border-primary/50 text-xs text-on-surface flex items-center justify-between gap-2">
-                  <span>
-                    Demo invoice created via <strong>{paymentMethod.toUpperCase()}</strong>!
-                  </span>
-                  <Link
-                    href={`/orders/status/TW-2026-0891?method=${paymentMethod}`}
-                    className="text-primary font-semibold uppercase tracking-wider hover:underline shrink-0"
-                  >
-                    View Receipt
-                  </Link>
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-3 rounded bg-primary/15 border border-primary/50 text-xs text-primary flex flex-col gap-2"
+                >
+                  <span>{errorMsg}</span>
+                  {!user && (
+                    <Link
+                      href="/login?next=/checkout"
+                      className="underline font-semibold uppercase tracking-wider w-fit"
+                    >
+                      Login Sekarang →
+                    </Link>
+                  )}
                 </div>
               )}
 
               <button
                 type="button"
-                onClick={() => {
-                  setSubmitted(true);
-                  router.push(`/orders/status/TW-2026-0891?method=${paymentMethod}`);
+                disabled={submitting}
+                onClick={async () => {
+                  setErrorMsg(null);
+                  setSubmitting(true);
+                  try {
+                    const courierPayload: Record<string, { label: string; cost: number }> = {};
+                    for (const group of sellerGroups) {
+                      const cost = sellerCouriers[group.seller] ?? COURIER_OPTIONS[0].value;
+                      const match =
+                        COURIER_OPTIONS.find((c) => c.value === cost) ?? COURIER_OPTIONS[0];
+                      courierPayload[group.seller] = {
+                        label: match.label,
+                        cost: match.value,
+                      };
+                    }
+
+                    const res = await fetch("/api/checkout", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        items,
+                        paymentMethod,
+                        fullName,
+                        whatsapp,
+                        email,
+                        address,
+                        city,
+                        postalCode,
+                        sellerCouriers: courierPayload,
+                        rentalHandovers,
+                      }),
+                    });
+
+                    const json = await res.json();
+                    if (!res.ok) {
+                      setErrorMsg(json.error || "Checkout gagal diproses.");
+                      return;
+                    }
+
+                    clearCart();
+                    router.push(
+                      `/orders/status/${encodeURIComponent(json.orderNumber)}?method=${paymentMethod}`
+                    );
+                  } catch (err) {
+                    setErrorMsg(
+                      err instanceof Error ? err.message : "Gagal menghubungi server."
+                    );
+                  } finally {
+                    setSubmitting(false);
+                  }
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors cursor-pointer"
               >
-                <Lock className="w-4 h-4" />
-                {submitted ? "Invoice Generated" : "Pay Now"}
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Lock className="w-4 h-4" />
+                )}
+                {submitting ? "Memproses Order..." : "Pay Now"}
               </button>
 
               <p className="inline-flex items-center justify-center gap-1.5 text-xs text-on-surface-muted text-center">
