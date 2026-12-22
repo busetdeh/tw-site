@@ -8,6 +8,7 @@ import {
   LogOut,
   QrCode,
   ReceiptText,
+  ShieldCheck,
   Store,
   UserCog,
   Video,
@@ -97,6 +98,12 @@ export default function MemberDashboardPage() {
             <Video className="w-4 h-4" />
             Streamer Rentals
           </Link>
+          {profile?.role === "admin" && (
+            <Link href="/admin" className="flex items-center gap-2.5 px-4 py-2.5 rounded text-sm font-semibold text-primary hover:bg-surface-container border border-primary/40 mt-2">
+              <ShieldCheck className="w-4 h-4" />
+              Admin Panel
+            </Link>
+          )}
           {user && (
             <button
               type="button"

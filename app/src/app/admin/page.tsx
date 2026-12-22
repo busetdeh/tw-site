@@ -1,12 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
+import type { FeeType, PlatformSettings, Product } from "@/types/database";
 
-const MODERATION_QUEUE = [
+interface QueueItem {
+  id: string;
+  seller: string;
+  item: string;
+  condition: string;
+  price: number;
+  isLive?: boolean;
+}
+
+const DEMO_QUEUE: QueueItem[] = [
   { id: "m1", seller: "@VortexFPV", item: 'ImpulseRC Apex 5" Top Plate', condition: "New", price: 320000 },
   { id: "m2", seller: "@KazeFPV", item: "Foxeer Reaper Extreme VTX", condition: "Used", price: 650000 },
   { id: "m3", seller: "@Nebula7", item: "Tattu R-Line 6S 1300mAh (x2)", condition: "Used", price: 540000 },
@@ -18,13 +32,135 @@ const RENTALS = [
 ];
 
 export default function AdminOperationsPage() {
+  const { user, profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
+
   const [tab, setTab] = useState<"moderation" | "rentals">("moderation");
+  const [queue, setQueue] = useState<QueueItem[]>(DEMO_QUEUE);
   const [decisions, setDecisions] = useState<Record<string, "Approved" | "Rejected">>({});
-  const [feeType, setFeeType] = useState<"percentage" | "fixed" | "hybrid">("percentage");
+  const [feeType, setFeeType] = useState<FeeType>("percentage");
   const [feePercent, setFeePercent] = useState(5);
   const [feeFixed, setFeeFixed] = useState(0);
+  const [savingFee, setSavingFee] = useState(false);
   const [feeSaved, setFeeSaved] = useState(false);
   const [transferred, setTransferred] = useState<Record<string, boolean>>({});
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const fetchAdminData = useCallback(async () => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
+
+    const { data: settingsData } = await supabase
+      .from("platform_settings")
+      .select("*")
+      .eq("id", "global")
+      .maybeSingle();
+
+    if (settingsData) {
+      const s = settingsData as PlatformSettings;
+      setFeeType(s.seller_fee_type);
+      setFeePercent(Number(s.seller_fee_percent));
+      setFeeFixed(s.seller_fee_fixed);
+    }
+
+    if (!isAdmin) return;
+    const { data: pending } = await supabase
+      .from("products")
+      .select("*")
+      .eq("moderation_status", "pending_review")
+      .order("created_at", { ascending: false });
+
+    if (pending) {
+      const sellerIds = Array.from(
+        new Set((pending as Product[]).map((p) => p.seller_id))
+      );
+      const sellerMap = new Map<string, string>();
+      if (sellerIds.length > 0) {
+        const { data: pilots } = await supabase
+          .from("public_pilots")
+          .select("id, callsign")
+          .in("id", sellerIds);
+        for (const p of (pilots ?? []) as { id: string; callsign: string }[]) {
+          sellerMap.set(p.id, `@${p.callsign}`);
+        }
+      }
+
+      setQueue(
+        (pending as Product[]).map((p) => ({
+          id: p.id,
+          seller: sellerMap.get(p.seller_id) || "Member",
+          item: p.name,
+          condition: p.condition === "used" ? "Used" : "New",
+          price: p.base_price,
+          isLive: true,
+        }))
+      );
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    fetchAdminData();
+  }, [fetchAdminData]);
+
+  const handleModerate = async (
+    row: QueueItem,
+    decision: "Approved" | "Rejected"
+  ) => {
+    if (!row.isLive || !isAdmin || !isSupabaseConfigured()) {
+      setDecisions((d) => ({ ...d, [row.id]: decision }));
+      return;
+    }
+
+    setErrorMsg(null);
+    const note =
+      decision === "Rejected"
+        ? window.prompt("Alasan penolakan (ditampilkan ke penjual):") ||
+          "Foto atau informasi produk belum lengkap."
+        : null;
+
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("products")
+      .update({
+        moderation_status: decision === "Approved" ? "approved" : "rejected",
+        moderation_note: note,
+      })
+      .eq("id", row.id);
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    setDecisions((d) => ({ ...d, [row.id]: decision }));
+  };
+
+  const handleSaveFee = async () => {
+    if (!user || !isAdmin || !isSupabaseConfigured()) {
+      setFeeSaved(true);
+      return;
+    }
+
+    setSavingFee(true);
+    setErrorMsg(null);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("platform_settings")
+        .update({
+          seller_fee_type: feeType,
+          seller_fee_percent: feePercent,
+          seller_fee_fixed: feeFixed,
+          updated_by: user.id,
+        })
+        .eq("id", "global");
+      if (error) throw error;
+      setFeeSaved(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menyimpan fee.");
+    } finally {
+      setSavingFee(false);
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -77,17 +213,26 @@ export default function AdminOperationsPage() {
           </div>
           <div className="flex gap-2">
             <span className="px-3 py-1.5 rounded bg-surface-container border border-outline text-xs uppercase font-semibold text-on-surface-muted">
-              Role: Super Admin
+              Role: {isAdmin ? "Super Admin" : "Preview"}
             </span>
           </div>
         </div>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="p-3 rounded bg-surface-container border border-primary/60 text-sm text-primary"
+          >
+            {errorMsg}
+          </div>
+        )}
 
         {/* KPI Grid */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             { label: "Monthly GMV", value: "Rp 18.4M" },
-            { label: "Pending Approvals", value: "3", highlight: true },
-            { label: "Active Rentals", value: "2" },
+            { label: "Pending Approvals", value: String(queue.length), highlight: true },
+            { label: "Active Rentals", value: String(RENTALS.length) },
             { label: "Pending Payouts", value: "Rp 1.68M" },
           ].map((k) => (
             <div
@@ -122,7 +267,7 @@ export default function AdminOperationsPage() {
                     : "bg-surface border border-outline text-on-surface-muted"
                 )}
               >
-                Listing Moderation Queue (3)
+                Listing Moderation Queue ({queue.length})
               </button>
               <button
                 type="button"
@@ -134,45 +279,51 @@ export default function AdminOperationsPage() {
                     : "bg-surface border border-outline text-on-surface-muted"
                 )}
               >
-                Streamer Rental Schedule (2)
+                Streamer Rental Schedule ({RENTALS.length})
               </button>
             </div>
 
             {tab === "moderation" ? (
-              <div className="divide-y divide-outline">
-                {MODERATION_QUEUE.map((row) => (
-                  <div key={row.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-on-surface">{row.item}</p>
-                      <p className="text-xs text-on-surface-muted">
-                        {row.seller} • {row.condition} • {formatRupiah(row.price)}
-                      </p>
-                    </div>
-                    {decisions[row.id] ? (
-                      <span className="px-2.5 py-1 rounded-sm bg-surface border border-outline-strong text-xs font-semibold uppercase w-fit">
-                        {decisions[row.id]}
-                      </span>
-                    ) : (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setDecisions((d) => ({ ...d, [row.id]: "Approved" }))}
-                          className="px-3 py-1.5 rounded bg-secondary text-on-secondary text-xs font-semibold uppercase cursor-pointer"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDecisions((d) => ({ ...d, [row.id]: "Rejected" }))}
-                          className="px-3 py-1.5 rounded border border-primary text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold uppercase cursor-pointer transition-colors"
-                        >
-                          Reject
-                        </button>
+              queue.length === 0 ? (
+                <p className="py-8 text-center text-sm text-on-surface-muted">
+                  Tidak ada listing yang menunggu persetujuan saat ini.
+                </p>
+              ) : (
+                <div className="divide-y divide-outline">
+                  {queue.map((row) => (
+                    <div key={row.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-on-surface">{row.item}</p>
+                        <p className="text-xs text-on-surface-muted">
+                          {row.seller} • {row.condition} • {formatRupiah(row.price)}
+                        </p>
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+                      {decisions[row.id] ? (
+                        <span className="px-2.5 py-1 rounded-sm bg-surface border border-outline-strong text-xs font-semibold uppercase w-fit">
+                          {decisions[row.id]}
+                        </span>
+                      ) : (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleModerate(row, "Approved")}
+                            className="px-3 py-1.5 rounded bg-secondary text-on-secondary text-xs font-semibold uppercase cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleModerate(row, "Rejected")}
+                            className="px-3 py-1.5 rounded border border-primary text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold uppercase cursor-pointer transition-colors"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )
             ) : (
               <div className="divide-y divide-outline">
                 {RENTALS.map((r) => (
@@ -211,7 +362,7 @@ export default function AdminOperationsPage() {
                 <select
                   value={feeType}
                   onChange={(e) => {
-                    setFeeType(e.target.value as "percentage" | "fixed" | "hybrid");
+                    setFeeType(e.target.value as FeeType);
                     setFeeSaved(false);
                   }}
                   className="rounded bg-surface border border-outline text-sm px-3 py-2 text-on-surface"
@@ -254,9 +405,11 @@ export default function AdminOperationsPage() {
 
               <button
                 type="button"
-                onClick={() => setFeeSaved(true)}
-                className="w-full px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                disabled={savingFee}
+                onClick={handleSaveFee}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
               >
+                {savingFee && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 {feeSaved ? "Fee Settings Saved" : "Save Fee Settings"}
               </button>
             </section>

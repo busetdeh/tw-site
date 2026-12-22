@@ -12,7 +12,8 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/dashboard";
+  const explicitNext = searchParams.get("next");
+  const nextPath = explicitNext || "/dashboard";
   const callbackError = searchParams.get("error");
 
   const [showPassword, setShowPassword] = useState(false);
@@ -43,10 +44,11 @@ function LoginForm() {
     setLoading(true);
     try {
       const supabase = createClient();
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: trimmedEmail,
-        password,
-      });
+      const { data: authData, error: signInError } =
+        await supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
+        });
 
       if (signInError) {
         setError(
@@ -57,8 +59,26 @@ function LoginForm() {
         return;
       }
 
-      const safeNext = nextPath.startsWith("/") ? nextPath : "/dashboard";
-      router.push(safeNext);
+      if (explicitNext && explicitNext.startsWith("/")) {
+        router.push(explicitNext);
+        router.refresh();
+        return;
+      }
+
+      let target = "/dashboard";
+      if (authData.user) {
+        const { data: profileData } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+
+        if (profileData?.role === "admin") {
+          target = "/admin";
+        }
+      }
+
+      router.push(target);
       router.refresh();
     } catch {
       setError("Terjadi kendala koneksi. Silakan coba lagi.");
