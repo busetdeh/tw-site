@@ -332,7 +332,7 @@ export default function ShopPage() {
           <div className="grid grid-cols-2 gap-3 sm:gap-6 items-stretch lg:grid-cols-4">
             {paginated.map((item) => {
               const isRental = item.listingType === "rental";
-              const detailHref = isRental ? "/rentals" : `/shop/${item.slug}`;
+              const detailHref = isRental ? `/rentals/${item.slug}` : `/shop/${item.slug}`;
               return (
                 <article
                   key={item.slug}
@@ -385,7 +385,7 @@ export default function ShopPage() {
 
                     {isRental ? (
                       <Link
-                        href="/rentals"
+                        href={detailHref}
                         className="px-2 py-1 rounded border border-outline-strong hover:border-secondary text-on-surface text-[10px] font-semibold uppercase transition-colors sm:px-3 sm:py-1.5 sm:text-xs"
                       >
                         Book

@@ -179,9 +179,17 @@ export default function StreamerGearRentalPage() {
           {/* Right Booking Form */}
           <div className="lg:col-span-6 flex flex-col gap-6">
             <div className="flex flex-col gap-2">
-              <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
-                {currentUnit.title}
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
+                  {currentUnit.title}
+                </h1>
+                <Link
+                  href={`/rentals/${currentUnit.slug}`}
+                  className="text-xs font-semibold uppercase tracking-wider text-primary hover:underline"
+                >
+                  Open Unit Page →
+                </Link>
+              </div>
               <div className="flex items-baseline gap-3">
                 <span className="font-headline text-headline-lg text-on-surface tabular-nums">
                   {formatRupiah(currentUnit.price)}

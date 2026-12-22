@@ -187,7 +187,7 @@ export default async function HomePage() {
               : formatRupiah(p.base_price),
             image: p.images?.[0] || "/images/shop/image_1.png",
             imageAlt: p.name,
-            href: isRental ? "/rentals" : `/shop/${p.slug}`,
+            href: isRental ? `/rentals/${p.slug}` : `/shop/${p.slug}`,
             ctaLabel: isRental ? "Book" : "View",
             ctaVariant: (isRental ? "primary" : "outline") as "primary" | "outline",
           };
