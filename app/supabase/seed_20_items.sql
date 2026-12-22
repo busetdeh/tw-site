@@ -224,17 +224,103 @@ insert into public.fly_spots (
 on conflict (slug) do nothing;
 
 -- ----------------------------------------------------------------------------
--- 5. GALLERY ITEMS (3 items)
+-- 5. GALLERY ITEMS (3 Albums, masing-masing 5 foto di media_urls[])
 -- ----------------------------------------------------------------------------
+alter table public.gallery_items
+  add column if not exists album_name text,
+  add column if not exists media_urls text[] not null default '{}'::text[];
+
 insert into public.gallery_items (
-  title, category, media_type, media_url, thumbnail_url, is_featured
+  title, album_name, category, media_type, media_url, thumbnail_url, media_urls, is_featured
 )
-select v.title, v.category, v.media_type, v.media_url, v.thumbnail_url, v.is_featured
+select v.title, v.album_name, v.category, v.media_type, v.media_url, v.thumbnail_url, v.media_urls, v.is_featured
 from (values
-  ('Neon Gate Powerloop', 'Racing', 'video', '/images/gallery/image_1.png', '/images/gallery/image_1.png', true),
-  ('Sundown Ridge Dive', 'Freestyle', 'photo', '/images/gallery/image_2.png', '/images/gallery/image_2.png', true),
-  ('Pit Lane Pre-Flight Check', 'Events', 'photo', '/images/gallery/image_3.png', '/images/gallery/image_3.png', true)
-) as v(title, category, media_type, media_url, thumbnail_url, is_featured)
+  (
+    'Neon Gate Powerloop',
+    'TW Night Series Round 1',
+    'Racing',
+    'video',
+    '/images/gallery/image_1.png',
+    '/images/gallery/image_1.png',
+    array[
+      '/images/gallery/image_1.png',
+      '/images/gallery/image_4.png',
+      '/images/gallery/image_7.png',
+      '/images/events/image_2.png',
+      '/images/events/image_3.png'
+    ],
+    true
+  ),
+  (
+    'Sundown Ridge Dive',
+    'Bandung Mountain Sessions',
+    'Freestyle',
+    'photo',
+    '/images/gallery/image_2.png',
+    '/images/gallery/image_2.png',
+    array[
+      '/images/gallery/image_2.png',
+      '/images/gallery/image_5.png',
+      '/images/gallery/image_8.png',
+      '/images/spots/image_2.png',
+      '/images/spots/image_3.png'
+    ],
+    true
+  ),
+  (
+    'Pit Lane Pre-Flight Check',
+    'Basecamp Build & Pit Crew',
+    'Events',
+    'photo',
+    '/images/gallery/image_3.png',
+    '/images/gallery/image_3.png',
+    array[
+      '/images/gallery/image_3.png',
+      '/images/gallery/image_6.png',
+      '/images/gallery/image_9.png',
+      '/images/events/image_4.png',
+      '/images/events/image_5.png'
+    ],
+    true
+  )
+) as v(title, album_name, category, media_type, media_url, thumbnail_url, media_urls, is_featured)
 where not exists (
   select 1 from public.gallery_items g where g.title = v.title
 );
+
+-- Pastikan album lama yang sudah ter-seed juga terisi minimal 5 foto
+update public.gallery_items
+set
+  album_name = coalesce(album_name, 'TW Night Series Round 1'),
+  media_urls = array[
+    '/images/gallery/image_1.png',
+    '/images/gallery/image_4.png',
+    '/images/gallery/image_7.png',
+    '/images/events/image_2.png',
+    '/images/events/image_3.png'
+  ]
+where title = 'Neon Gate Powerloop' and coalesce(array_length(media_urls, 1), 0) < 5;
+
+update public.gallery_items
+set
+  album_name = coalesce(album_name, 'Bandung Mountain Sessions'),
+  media_urls = array[
+    '/images/gallery/image_2.png',
+    '/images/gallery/image_5.png',
+    '/images/gallery/image_8.png',
+    '/images/spots/image_2.png',
+    '/images/spots/image_3.png'
+  ]
+where title = 'Sundown Ridge Dive' and coalesce(array_length(media_urls, 1), 0) < 5;
+
+update public.gallery_items
+set
+  album_name = coalesce(album_name, 'Basecamp Build & Pit Crew'),
+  media_urls = array[
+    '/images/gallery/image_3.png',
+    '/images/gallery/image_6.png',
+    '/images/gallery/image_9.png',
+    '/images/events/image_4.png',
+    '/images/events/image_5.png'
+  ]
+where title = 'Pit Lane Pre-Flight Check' and coalesce(array_length(media_urls, 1), 0) < 5;

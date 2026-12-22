@@ -30,6 +30,21 @@ interface GalleryAlbum {
   slides: AlbumSlide[];
 }
 
+const EXTRA_GALLERY_POOL = [
+  "/images/gallery/image_1.png",
+  "/images/gallery/image_2.png",
+  "/images/gallery/image_3.png",
+  "/images/gallery/image_4.png",
+  "/images/gallery/image_5.png",
+  "/images/gallery/image_6.png",
+  "/images/gallery/image_7.png",
+  "/images/gallery/image_8.png",
+  "/images/gallery/image_9.png",
+  "/images/events/image_2.png",
+  "/images/events/image_3.png",
+  "/images/events/image_4.png",
+];
+
 function buildDemoAlbums(): GalleryAlbum[] {
   const byCategory = new Map<string, typeof GALLERY_ITEMS>();
   for (const item of GALLERY_ITEMS) {
@@ -38,14 +53,14 @@ function buildDemoAlbums(): GalleryAlbum[] {
     byCategory.set(item.category, list);
   }
 
-  return GALLERY_ITEMS.map((item) => {
+  return GALLERY_ITEMS.map((item, albumIdx) => {
     const related = (byCategory.get(item.category) ?? []).filter(
       (r) => r.id !== item.id
     );
     const slides: AlbumSlide[] = [
       {
         src: item.image,
-        caption: item.title,
+        caption: `${item.title} — Cover`,
         isVideo: item.mediaType === "Reel",
       },
       ...related.map((r) => ({
@@ -54,6 +69,21 @@ function buildDemoAlbums(): GalleryAlbum[] {
         isVideo: r.mediaType === "Reel",
       })),
     ];
+
+    const used = new Set(slides.map((s) => s.src));
+    let poolIdx = albumIdx;
+    while (slides.length < 5) {
+      const candidate = EXTRA_GALLERY_POOL[poolIdx % EXTRA_GALLERY_POOL.length];
+      poolIdx += 1;
+      if (!used.has(candidate)) {
+        used.add(candidate);
+        slides.push({
+          src: candidate,
+          caption: `${item.title} — Shot ${slides.length + 1}`,
+        });
+      }
+      if (poolIdx > albumIdx + EXTRA_GALLERY_POOL.length * 2) break;
+    }
 
     return {
       id: item.id,
