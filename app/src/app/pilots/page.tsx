@@ -6,12 +6,14 @@ import Image from "next/image";
 import { BadgeCheck, Search } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { PILOTS } from "@/data/mock-data";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
 
 const SPECIALTIES = ["All", "Freestyle", "Racing", "Cinelifter", "Whoop"] as const;
+const PILOTS_PER_PAGE = 9;
 
 interface PilotCardItem {
   slug: string;
@@ -29,6 +31,7 @@ interface PilotCardItem {
 export default function PilotsDirectoryPage() {
   const [specialty, setSpecialty] = useState<(typeof SPECIALTIES)[number]>("All");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [livePilots, setLivePilots] = useState<PilotCardItem[] | null>(null);
 
   useEffect(() => {
@@ -113,6 +116,17 @@ export default function PilotsDirectoryPage() {
     });
   }, [sourcePilots, specialty, query]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PILOTS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = useMemo(
+    () =>
+      filtered.slice(
+        (currentPage - 1) * PILOTS_PER_PAGE,
+        currentPage * PILOTS_PER_PAGE
+      ),
+    [filtered, currentPage]
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
@@ -141,7 +155,10 @@ export default function PilotsDirectoryPage() {
               <button
                 key={s}
                 type="button"
-                onClick={() => setSpecialty(s)}
+                onClick={() => {
+                  setSpecialty(s);
+                  setPage(1);
+                }}
                 className={cn(
                   "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer",
                   specialty === s
@@ -159,7 +176,10 @@ export default function PilotsDirectoryPage() {
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search callsign or city..."
               className="w-full rounded bg-surface-container border border-outline text-sm text-on-surface placeholder:text-on-surface-muted pl-9 pr-3 py-2 focus:border-secondary focus:ring-0"
             />
@@ -172,7 +192,7 @@ export default function PilotsDirectoryPage() {
           </div>
         ) : (
         <div className="grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((pilot) => (
+            {paginated.map((pilot) => (
               <Link
                 key={pilot.slug}
                 href={`/pilots/${pilot.slug}`}
@@ -214,6 +234,13 @@ export default function PilotsDirectoryPage() {
             ))}
           </div>
         )}
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filtered.length}
+          pageSize={PILOTS_PER_PAGE}
+          onPageChange={setPage}
+        />
       </main>
 
       <Footer />

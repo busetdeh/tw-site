@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ChevronLeft, ChevronRight, Images, Play, X } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { GALLERY_ITEMS } from "@/data/mock-data";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 import type { GalleryItem as DbGalleryItem } from "@/types/database";
 
 const CATEGORIES = ["All", "Freestyle", "Racing", "Cinelifter", "Events"] as const;
+const ALBUMS_PER_PAGE = 6;
 
 interface AlbumSlide {
   src: string;
@@ -102,6 +104,7 @@ const DEMO_ALBUMS = buildDemoAlbums();
 
 export default function SquadronGalleryPage() {
   const [cat, setCat] = useState<(typeof CATEGORIES)[number]>("All");
+  const [page, setPage] = useState(1);
   const [liveAlbums, setLiveAlbums] = useState<GalleryAlbum[] | null>(null);
   const [activeAlbum, setActiveAlbum] = useState<GalleryAlbum | null>(null);
   const [slideIndex, setSlideIndex] = useState(0);
@@ -201,6 +204,16 @@ export default function SquadronGalleryPage() {
         : albums.filter((a) => a.category.toLowerCase() === cat.toLowerCase()),
     [albums, cat]
   );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ALBUMS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = useMemo(
+    () =>
+      filtered.slice(
+        (currentPage - 1) * ALBUMS_PER_PAGE,
+        currentPage * ALBUMS_PER_PAGE
+      ),
+    [filtered, currentPage]
+  );
 
   const openAlbum = (album: GalleryAlbum) => {
     setActiveAlbum(album);
@@ -228,7 +241,10 @@ export default function SquadronGalleryPage() {
             <button
               key={c}
               type="button"
-              onClick={() => setCat(c)}
+              onClick={() => {
+                setCat(c);
+                setPage(1);
+              }}
               className={cn(
                 "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
                 cat === c
@@ -242,7 +258,7 @@ export default function SquadronGalleryPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((album) => (
+          {paginated.map((album) => (
             <button
               key={album.id}
               type="button"
@@ -289,6 +305,13 @@ export default function SquadronGalleryPage() {
             </button>
           ))}
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filtered.length}
+          pageSize={ALBUMS_PER_PAGE}
+          onPageChange={setPage}
+        />
       </main>
 
       {/* Album Lightbox Modal */}

@@ -5,7 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Pagination } from "@/components/ui/pagination";
 import { NEWS_CATEGORY_LABELS, type NewsCategory, type NewsPost } from "@/data/news";
+
+const NEWS_PER_PAGE = 6;
 
 const CATEGORY_TABS: { value: "all" | NewsCategory; label: string }[] = [
   { value: "all", label: "All" },
@@ -40,6 +43,7 @@ function PostImage({ post, priority = false }: { post: NewsPost; priority?: bool
 export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embedded?: boolean }) {
   const [activeCategory, setActiveCategory] = useState<"all" | NewsCategory>("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const normalizedQuery = query.trim().toLowerCase();
 
   const filteredPosts = useMemo(() => {
@@ -49,6 +53,17 @@ export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embed
       return matchesCategory && (!normalizedQuery || searchable.includes(normalizedQuery));
     });
   }, [activeCategory, normalizedQuery, posts]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPosts.length / NEWS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedPosts = useMemo(
+    () =>
+      filteredPosts.slice(
+        (currentPage - 1) * NEWS_PER_PAGE,
+        currentPage * NEWS_PER_PAGE
+      ),
+    [filteredPosts, currentPage]
+  );
 
   const featuredPost = posts.find((post) => post.isFeatured) ?? posts[0];
 
@@ -71,7 +86,10 @@ export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embed
               <input
                 type="search"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search articles, events..."
                 aria-label="Search blog articles"
                 className="w-full sm:w-64 pl-9 pr-3 py-2 min-h-10 rounded bg-surface-container border border-outline focus:border-secondary focus:ring-0 text-on-surface placeholder:text-on-surface-muted text-sm"
@@ -136,7 +154,10 @@ export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embed
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveCategory(tab.value)}
+                  onClick={() => {
+                    setActiveCategory(tab.value);
+                    setPage(1);
+                  }}
                   className={cn(
                     "shrink-0 px-3 py-1.5 rounded-sm text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer",
                     isActive
@@ -154,7 +175,7 @@ export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embed
 
         {filteredPosts.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 items-stretch">
-            {filteredPosts.map((post) => (
+            {paginatedPosts.map((post) => (
               <Link
                 key={post.id}
                 href={`/news/${post.slug}`}
@@ -187,6 +208,13 @@ export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embed
             No articles match your current filter.
           </div>
         )}
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredPosts.length}
+          pageSize={NEWS_PER_PAGE}
+          onPageChange={setPage}
+        />
       </div>
     </section>
   );

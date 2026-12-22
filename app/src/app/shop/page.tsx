@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { useCart } from "@/components/layout/cart-context";
 import { MARKETPLACE_ITEMS, type ListingType } from "@/data/mock-data";
 import { createClient } from "@/lib/supabase/client";
@@ -19,6 +20,7 @@ const CATEGORIES: { label: string; value: "all" | ListingType }[] = [
   { label: "FPV Spareparts", value: "sparepart" },
   { label: "Streamer Gear Rental", value: "rental" },
 ];
+const SHOP_PER_PAGE = 8;
 
 interface DisplayItem {
   slug: string;
@@ -43,6 +45,7 @@ export default function ShopPage() {
   const [category, setCategory] = useState<"all" | ListingType>("all");
   const [condition, setCondition] = useState<"all" | "New" | "Used">("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [liveItems, setLiveItems] = useState<DisplayItem[] | null>(null);
   const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "live" | "demo">(
     isSupabaseConfigured() ? "connecting" : "demo"
@@ -198,6 +201,17 @@ export default function ShopPage() {
     });
   }, [sourceItems, category, condition, query]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / SHOP_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = useMemo(
+    () =>
+      filtered.slice(
+        (currentPage - 1) * SHOP_PER_PAGE,
+        currentPage * SHOP_PER_PAGE
+      ),
+    [filtered, currentPage]
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
@@ -262,7 +276,10 @@ export default function ShopPage() {
               <button
                 key={cat.value}
                 type="button"
-                onClick={() => setCategory(cat.value)}
+                onClick={() => {
+                  setCategory(cat.value);
+                  setPage(1);
+                }}
                 className={cn(
                   "shrink-0 whitespace-nowrap px-3 py-1.5 rounded text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer sm:px-4 sm:py-2 sm:text-xs",
                   category === cat.value
@@ -279,7 +296,10 @@ export default function ShopPage() {
             <select
               aria-label="Filter by condition"
               value={condition}
-              onChange={(e) => setCondition(e.target.value as "all" | "New" | "Used")}
+              onChange={(e) => {
+                setCondition(e.target.value as "all" | "New" | "Used");
+                setPage(1);
+              }}
               className="min-w-0 flex-1 rounded bg-surface-container border border-outline text-[11px] font-semibold uppercase text-on-surface px-2.5 py-2 focus:border-secondary focus:ring-0 sm:flex-none sm:px-3 sm:text-xs"
             >
               <option value="all">Condition: All</option>
@@ -292,7 +312,10 @@ export default function ShopPage() {
               <input
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search gear, seller, city..."
                 className="w-full rounded bg-surface-container border border-outline text-xs text-on-surface placeholder:text-on-surface-muted pl-9 pr-2.5 py-2 focus:border-secondary focus:ring-0 sm:text-sm sm:pr-3"
               />
@@ -307,7 +330,7 @@ export default function ShopPage() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:gap-6 items-stretch lg:grid-cols-4">
-            {filtered.map((item) => {
+            {paginated.map((item) => {
               const isRental = item.listingType === "rental";
               const detailHref = isRental ? "/rentals" : `/shop/${item.slug}`;
               return (
@@ -392,6 +415,13 @@ export default function ShopPage() {
             })}
           </div>
         )}
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filtered.length}
+          pageSize={SHOP_PER_PAGE}
+          onPageChange={setPage}
+        />
       </main>
 
       <Footer />

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, CalendarDays, CheckCircle2, ShieldAlert } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { useCart } from "@/components/layout/cart-context";
 import { MARKETPLACE_ITEMS } from "@/data/mock-data";
 import { createClient } from "@/lib/supabase/client";
@@ -25,6 +26,8 @@ interface RentalUnit {
   description: string;
   includedItems: string[];
 }
+
+const RENTALS_PER_PAGE = 6;
 
 const DEFAULT_INCLUDED = DEMO_RENTAL.includedItems ?? [
   "Ground Station Monitor & Receiver",
@@ -47,6 +50,7 @@ export default function StreamerGearRentalPage() {
     },
   ]);
   const [selectedUnitId, setSelectedUnitId] = useState("demo-rental");
+  const [unitPage, setUnitPage] = useState(1);
   const [startDate, setStartDate] = useState("2026-01-24");
   const [endDate, setEndDate] = useState("2026-01-27");
   const [handover, setHandover] = useState<"pickup" | "courier">("pickup");
@@ -106,22 +110,36 @@ export default function StreamerGearRentalPage() {
         </Link>
 
         {units.length > 1 && (
-          <div className="flex flex-wrap gap-2">
-            {units.map((u) => (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => setSelectedUnitId(u.id)}
-                className={cn(
-                  "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
-                  u.id === currentUnit.id
-                    ? "bg-primary text-on-primary"
-                    : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
-                )}
-              >
-                {u.title}
-              </button>
-            ))}
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap gap-2">
+              {units
+                .slice(
+                  (Math.min(unitPage, Math.max(1, Math.ceil(units.length / RENTALS_PER_PAGE))) - 1) * RENTALS_PER_PAGE,
+                  Math.min(unitPage, Math.max(1, Math.ceil(units.length / RENTALS_PER_PAGE))) * RENTALS_PER_PAGE
+                )
+                .map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => setSelectedUnitId(u.id)}
+                    className={cn(
+                      "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
+                      u.id === currentUnit.id
+                        ? "bg-primary text-on-primary"
+                        : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+                    )}
+                  >
+                    {u.title}
+                  </button>
+                ))}
+            </div>
+            <Pagination
+              currentPage={unitPage}
+              totalItems={units.length}
+              pageSize={RENTALS_PER_PAGE}
+              onPageChange={setUnitPage}
+              className="pt-3"
+            />
           </div>
         )}
 

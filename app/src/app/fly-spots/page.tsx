@@ -6,6 +6,7 @@ import Image from "next/image";
 import { ArrowRight, Clock, MapPin } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { FLY_SPOTS } from "@/data/mock-data";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 import type { FlySpot as DbFlySpot } from "@/types/database";
 
 const SPOT_TYPES = ["All", "Bando", "Indoor Arena", "Mountain Ridge", "Open Field"] as const;
+const SPOTS_PER_PAGE = 9;
 
 interface DisplaySpot {
   id: string;
@@ -29,6 +31,7 @@ interface DisplaySpot {
 
 export default function FlySpotsPage() {
   const [typeFilter, setTypeFilter] = useState<(typeof SPOT_TYPES)[number]>("All");
+  const [page, setPage] = useState(1);
   const [liveSpots, setLiveSpots] = useState<DisplaySpot[] | null>(null);
 
   useEffect(() => {
@@ -64,6 +67,12 @@ export default function FlySpotsPage() {
     typeFilter === "All"
       ? spots
       : spots.filter((spot) => spot.type.toLowerCase() === typeFilter.toLowerCase());
+  const totalPages = Math.max(1, Math.ceil(filtered.length / SPOTS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = filtered.slice(
+    (currentPage - 1) * SPOTS_PER_PAGE,
+    currentPage * SPOTS_PER_PAGE
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -84,7 +93,10 @@ export default function FlySpotsPage() {
             <button
               key={t}
               type="button"
-              onClick={() => setTypeFilter(t)}
+              onClick={() => {
+                setTypeFilter(t);
+                setPage(1);
+              }}
               className={cn(
                 "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
                 typeFilter === t
@@ -98,7 +110,7 @@ export default function FlySpotsPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((spot) => (
+          {paginated.map((spot) => (
             <Link
               key={spot.id}
               href={`/fly-spots/${spot.slug}`}
@@ -153,6 +165,13 @@ export default function FlySpotsPage() {
             </Link>
           ))}
         </div>
+
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filtered.length}
+          pageSize={SPOTS_PER_PAGE}
+          onPageChange={setPage}
+        />
       </main>
 
       <Footer />
