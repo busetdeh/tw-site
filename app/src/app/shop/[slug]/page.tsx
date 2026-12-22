@@ -4,12 +4,82 @@ import { notFound } from "next/navigation";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { ProductDetailClient } from "@/components/shop/product-detail-client";
-import { MARKETPLACE_ITEMS } from "@/data/mock-data";
+import { MARKETPLACE_ITEMS, type MarketplaceItem } from "@/data/mock-data";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import type { Product, ProductVariant } from "@/types/database";
 
-export function generateStaticParams() {
-  return MARKETPLACE_ITEMS.filter((i) => i.listingType !== "rental").map((i) => ({
-    slug: i.slug,
-  }));
+export const dynamic = "force-dynamic";
+
+async function loadProductBySlug(slug: string): Promise<MarketplaceItem | null> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = await createClient();
+      const { data } = await supabase
+        .from("products")
+        .select("*, product_variants(*)")
+        .eq("slug", slug)
+        .eq("moderation_status", "approved")
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (data) {
+        const p = data as Product & { product_variants?: ProductVariant[] };
+        const { data: seller } = await supabase
+          .from("public_pilots")
+          .select("callsign, city_name")
+          .eq("id", p.seller_id)
+          .maybeSingle();
+
+        const images = p.images?.length ? p.images : ["/images/shop/image_3.png"];
+        const variants = (p.product_variants ?? [])
+          .map((v) => v.label)
+          .filter((lbl) => lbl && lbl !== "Default");
+        const stock = (p.product_variants ?? []).reduce(
+          (sum, v) => sum + (v.stock ?? 0),
+          0
+        );
+
+        return {
+          slug: p.slug,
+          title: p.name,
+          listingType: p.listing_type,
+          category:
+            p.listing_type === "official_merch"
+              ? "Official Merch"
+              : p.listing_type === "rental"
+                ? "Streamer Gear Rental"
+                : "FPV Sparepart",
+          condition: p.condition === "used" ? "Used" : "New",
+          price: p.base_price,
+          depositAmount: p.deposit_amount > 0 ? p.deposit_amount : undefined,
+          stock: stock || 1,
+          sellerName:
+            p.listing_type === "official_merch"
+              ? "Official TW"
+              : seller?.callsign
+                ? `@${seller.callsign}`
+                : "TW Member",
+          sellerCallsign: seller?.callsign || undefined,
+          originCity: p.origin_city_name || seller?.city_name || "Indonesia",
+          weightGrams: p.weight_grams,
+          image: images[0],
+          gallery: images,
+          variants: variants.length > 0 ? variants : undefined,
+          description:
+            p.description || "Verified listing on the Throttle Warriors community marketplace.",
+          specs: Object.entries(p.specs || {}).map(([label, value]) => ({
+            label,
+            value: String(value),
+          })),
+        };
+      }
+    } catch {
+      // fall through to demo catalog
+    }
+  }
+
+  return MARKETPLACE_ITEMS.find((i) => i.slug === slug) ?? null;
 }
 
 export default async function ProductDetailPage({
@@ -18,7 +88,7 @@ export default async function ProductDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const item = MARKETPLACE_ITEMS.find((i) => i.slug === slug);
+  const item = await loadProductBySlug(slug);
   if (!item) notFound();
 
   return (

@@ -5,10 +5,105 @@ import { notFound } from "next/navigation";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { PilotProfileTabs } from "@/components/pilots/pilot-profile-tabs";
-import { MARKETPLACE_ITEMS, PILOTS } from "@/data/mock-data";
+import {
+  MARKETPLACE_ITEMS,
+  PILOTS,
+  type MarketplaceItem,
+  type PilotRecord,
+} from "@/data/mock-data";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import type { PilotRig, Product } from "@/types/database";
 
-export function generateStaticParams() {
-  return PILOTS.map((p) => ({ callsign: p.slug }));
+export const dynamic = "force-dynamic";
+
+async function loadPilotData(
+  callsign: string
+): Promise<{ pilot: PilotRecord; listings: MarketplaceItem[] } | null> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = await createClient();
+      const { data: p } = await supabase
+        .from("public_pilots")
+        .select("*")
+        .ilike("callsign", callsign)
+        .maybeSingle();
+
+      if (p) {
+        const [{ data: rigsData }, { data: prodsData }] = await Promise.all([
+          supabase.from("pilot_rigs").select("*").eq("pilot_id", p.id),
+          supabase
+            .from("products")
+            .select("*, product_variants(stock)")
+            .eq("seller_id", p.id)
+            .eq("moderation_status", "approved")
+            .eq("is_active", true),
+        ]);
+
+        const rigs = ((rigsData ?? []) as PilotRig[]).map((r) => ({
+          name: r.name,
+          category: r.category,
+          image: r.photo_url || "/images/pilot-profile/image_2.png",
+          specs: [
+            { label: "Frame", value: r.frame || r.name },
+            { label: "Motors", value: r.motors || "-" },
+            { label: "VTX / Summary", value: r.vtx_system || r.specs_summary || "-" },
+          ],
+        }));
+
+        const listings: MarketplaceItem[] = (
+          (prodsData ?? []) as (Product & { product_variants?: { stock: number }[] })[]
+        ).map((item) => ({
+          slug: item.slug,
+          title: item.name,
+          listingType: item.listing_type,
+          category: item.listing_type === "official_merch" ? "Official Merch" : "FPV Sparepart",
+          condition: item.condition === "used" ? "Used" : "New",
+          price: item.base_price,
+          depositAmount: item.deposit_amount > 0 ? item.deposit_amount : undefined,
+          stock: item.product_variants?.[0]?.stock ?? 1,
+          sellerName: `@${p.callsign}`,
+          sellerCallsign: p.callsign,
+          originCity: item.origin_city_name || p.city_name || "Indonesia",
+          weightGrams: item.weight_grams,
+          image: item.images?.[0] || "/images/shop/image_3.png",
+          gallery: item.images?.length ? item.images : ["/images/shop/image_3.png"],
+          description: item.description || "Listed by verified Throttle Warriors member.",
+          specs: Object.entries(item.specs || {}).map(([label, value]) => ({
+            label,
+            value: String(value),
+          })),
+        }));
+
+        return {
+          pilot: {
+            slug: p.callsign,
+            callsign: `@${p.callsign.toUpperCase()}`,
+            fullName: p.full_name || p.callsign,
+            city: p.city_name || "Indonesia",
+            specialty: (p.specialty as PilotRecord["specialty"]) || "Freestyle",
+            avatar: p.avatar_url || "/images/pilots/image_1.png",
+            verified: Boolean(p.is_seller_verified),
+            primaryRig: rigs[0]?.name || "FPV Rig",
+            rigsCount: rigs.length,
+            itemsForSale: listings.length,
+            bio: p.bio || "Throttle Warriors community FPV pilot.",
+            rigs,
+          },
+          listings,
+        };
+      }
+    } catch {
+      // fallback to mock data below
+    }
+  }
+
+  const demoPilot = PILOTS.find((p) => p.slug === callsign);
+  if (!demoPilot) return null;
+  return {
+    pilot: demoPilot,
+    listings: MARKETPLACE_ITEMS.filter((item) => item.sellerCallsign === demoPilot.slug),
+  };
 }
 
 export default async function PilotProfilePage({
@@ -17,12 +112,10 @@ export default async function PilotProfilePage({
   params: Promise<{ callsign: string }>;
 }) {
   const { callsign } = await params;
-  const pilot = PILOTS.find((p) => p.slug === callsign);
-  if (!pilot) notFound();
+  const result = await loadPilotData(callsign);
+  if (!result) notFound();
 
-  const listings = MARKETPLACE_ITEMS.filter(
-    (item) => item.sellerCallsign === pilot.slug
-  );
+  const { pilot, listings } = result;
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -38,8 +131,15 @@ export default async function PilotProfilePage({
 
         {/* Banner */}
         <section className="relative overflow-hidden rounded-md bg-surface-container border border-outline p-6 sm:p-8 flex flex-col md:flex-row md:items-center gap-6">
-          <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-md overflow-hidden border-2 border-primary shrink-0">
-            <Image src={pilot.avatar} alt={pilot.callsign} fill sizes="112px" className="object-cover" />
+          <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-md overflow-hidden border-2 border-primary shrink-0 bg-surface-deep">
+            <Image
+              src={pilot.avatar}
+              alt={pilot.callsign}
+              fill
+              sizes="112px"
+              unoptimized={pilot.avatar.startsWith("http")}
+              className="object-cover"
+            />
           </div>
           <div className="flex-1 flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-3">

@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
+import { AdminSubNav } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
@@ -165,47 +165,7 @@ export default function AdminOperationsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
-
-      {/* Admin Sub-Nav */}
-      <div className="border-b border-outline bg-surface-container/60">
-        <div className="max-w-7xl mx-auto px-4 lg:px-6 h-12 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6 overflow-x-auto">
-            <span className="hidden sm:inline-flex px-2 py-0.5 rounded-sm bg-surface border border-outline-strong text-on-surface font-label text-label-sm uppercase tracking-wider shrink-0">
-              BASECAMP ADMIN
-            </span>
-            <Link
-              href="/admin"
-              className="font-label text-label-md uppercase tracking-wider text-on-surface border-b-2 border-primary py-3 whitespace-nowrap"
-            >
-              Operations
-            </Link>
-            <Link
-              href="/admin/products"
-              className="font-label text-label-md uppercase tracking-wider text-on-surface-muted hover:text-on-surface transition-colors whitespace-nowrap"
-            >
-              Catalog &amp; Rental CRUD
-            </Link>
-            <Link
-              href="/admin/events"
-              className="font-label text-label-md uppercase tracking-wider text-on-surface-muted hover:text-on-surface transition-colors whitespace-nowrap"
-            >
-              Event Management
-            </Link>
-            <Link
-              href="/shop"
-              className="font-label text-label-md uppercase tracking-wider text-on-surface-muted hover:text-on-surface transition-colors whitespace-nowrap"
-            >
-              Live Storefront
-            </Link>
-          </div>
-          <Link
-            href="/admin/products"
-            className="hidden md:inline-flex items-center px-3 py-1 rounded border border-outline-strong hover:border-secondary text-on-surface font-label text-label-sm uppercase tracking-wider transition-colors whitespace-nowrap"
-          >
-            + Manage SKUs
-          </Link>
-        </div>
-      </div>
+      <AdminSubNav />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-8">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline pb-6">
