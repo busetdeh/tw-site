@@ -1,0 +1,87 @@
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
+
+export type NotificationChannel = "whatsapp" | "email" | "in_app";
+
+export interface SendNotificationPayload {
+  recipientId?: string | null;
+  channel: NotificationChannel;
+  eventType: string;
+  target?: string | null;
+  title: string;
+  body: string;
+}
+
+/**
+ * Helper notifikasi terpusat untuk Throttle Warriors:
+ * - Selalu mencatat log ke tabel `notification_logs` (jika service key tersedia).
+ * - Jika `FONNTE_TOKEN` diset, otomatis mengirim pesan WhatsApp via Fonnte.
+ * - Jika `RESEND_API_KEY` diset, otomatis mengirim Email via Resend.
+ */
+export async function queueNotification(payload: SendNotificationPayload) {
+  let status: "queued" | "sent" | "failed" = "queued";
+
+  try {
+    if (
+      payload.channel === "whatsapp" &&
+      payload.target &&
+      process.env.FONNTE_TOKEN
+    ) {
+      const res = await fetch("https://api.fonnte.com/send", {
+        method: "POST",
+        headers: {
+          Authorization: process.env.FONNTE_TOKEN,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          target: payload.target,
+          message: `*${payload.title}*\n\n${payload.body}`,
+        }),
+      });
+      status = res.ok ? "sent" : "failed";
+    } else if (
+      payload.channel === "email" &&
+      payload.target &&
+      process.env.RESEND_API_KEY
+    ) {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM_EMAIL || "Throttle Warriors <noreply@throttlewarriors.com>",
+          to: [payload.target],
+          subject: payload.title,
+          text: payload.body,
+        }),
+      });
+      status = res.ok ? "sent" : "failed";
+    }
+  } catch {
+    status = "failed";
+  }
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (url && serviceKey) {
+    try {
+      const admin = createSupabaseAdmin(url, serviceKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      await admin.from("notification_logs").insert({
+        recipient_id: payload.recipientId ?? null,
+        channel: payload.channel,
+        event_type: payload.eventType,
+        target: payload.target ?? null,
+        title: payload.title,
+        body: payload.body,
+        status,
+      });
+    } catch {
+      // Ignore if migration hasn't been executed yet
+    }
+  }
+
+  return { status };
+}

@@ -19,10 +19,42 @@ const inter = Inter({
   display: "swap",
 });
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL || "https://www.throttlewarriors.com";
+
 export const metadata: Metadata = {
-  title: "Throttle Warriors — FPV Drone Community, Marketplace & Streamer Gear Rental",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default:
+      "Throttle Warriors — FPV Drone Community, Marketplace & Streamer Gear Rental",
+    template: "%s | Throttle Warriors",
+  },
   description:
     "Indonesia's free-to-join FPV drone squadron. Trade verified member spareparts, gear up with official merch, or rent race-ready livestreaming kits for your next event.",
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    url: SITE_URL,
+    siteName: "Throttle Warriors",
+    title: "Throttle Warriors — FPV Drone Community & Marketplace",
+    description:
+      "Komunitas drone FPV gratis di Indonesia. Jual-beli sparepart & merch resmi, sewa alat streamer, direktori fly spots, dan jadwal event.",
+    images: [
+      {
+        url: "/images/logo-throttle-warriors.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Throttle Warriors FPV Drone Community",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Throttle Warriors — FPV Drone Community & Marketplace",
+    description:
+      "Komunitas drone FPV gratis di Indonesia. Jual-beli sparepart & merch resmi, serta sewa alat streamer.",
+    images: ["/images/logo-throttle-warriors.jpg"],
+  },
 };
 
 export default function RootLayout({

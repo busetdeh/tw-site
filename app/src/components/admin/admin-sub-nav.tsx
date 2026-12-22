@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   Users,
   Video,
+  Wrench,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
@@ -43,6 +44,7 @@ const ECOMMERCE_ITEMS: SidebarItem[] = [
     badgeKey: "moderation",
   },
   { label: "Member Payouts", href: "/admin/payouts", match: "prefix", icon: Banknote },
+  { label: "Repair Bookings", href: "/admin/repair-bookings", match: "prefix", icon: Wrench },
   { label: "Platform Settings", href: "/admin#fee-settings", match: "none", icon: SlidersHorizontal },
   { label: "Live Storefront", href: "/shop", match: "none", icon: ExternalLink },
 ];
@@ -52,6 +54,7 @@ const CONTENT_ITEMS: SidebarItem[] = [
   { label: "Events", href: "/admin/events", match: "prefix", icon: CalendarDays },
   { label: "News & Blog", href: "/admin/news", match: "prefix", icon: Newspaper },
   { label: "Fly Spots", href: "/admin/fly-spots", match: "prefix", icon: MapPin },
+  { label: "Gallery", href: "/admin/gallery", match: "prefix", icon: ImageIcon },
   { label: "Members & Roles", href: "/admin/members", match: "prefix", icon: Users },
   { label: "Site Info & Social", href: "/admin/site-settings", match: "prefix", icon: Globe },
 ];

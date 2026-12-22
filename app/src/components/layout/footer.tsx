@@ -194,9 +194,17 @@ export function Footer() {
           <p className="text-[13px] text-on-surface-muted">
             © 2026 Throttle Warriors
           </p>
-          <div className="pt-2 border-t border-outline flex items-center gap-3 text-xs uppercase tracking-wider">
-            <Link href="/dashboard/selling" className="text-on-surface-muted hover:text-on-surface transition-colors">
-              Sell Gear
+          <div className="pt-2 border-t border-outline flex flex-wrap items-center gap-x-3 gap-y-1 text-xs uppercase tracking-wider">
+            <Link href="/terms" className="text-on-surface-muted hover:text-on-surface transition-colors">
+              Terms
+            </Link>
+            <span className="text-on-surface-muted">•</span>
+            <Link href="/privacy" className="text-on-surface-muted hover:text-on-surface transition-colors">
+              Privacy
+            </Link>
+            <span className="text-on-surface-muted">•</span>
+            <Link href="/rental-policy" className="text-on-surface-muted hover:text-on-surface transition-colors">
+              Rental Policy
             </Link>
             <span className="text-on-surface-muted">•</span>
             <Link href="/admin" className="text-on-surface-muted hover:text-primary transition-colors">
