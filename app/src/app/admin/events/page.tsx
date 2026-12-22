@@ -421,12 +421,18 @@ export default function AdminEventsPage() {
             <button
               type="button"
               onClick={() => {
+                setAdminTab("events");
                 resetForm();
-                titleInputRef.current?.focus();
+                setTimeout(() => {
+                  document
+                    .getElementById("event-form-panel")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  titleInputRef.current?.focus({ preventScroll: true });
+                }, 60);
               }}
-              className="inline-flex items-center justify-center gap-1.5 px-6 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md uppercase tracking-wider transition-colors w-fit cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-6 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md uppercase tracking-wider transition-colors w-fit whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>Tambah Event Baru</span>
             </button>
           </div>
@@ -508,8 +514,9 @@ export default function AdminEventsPage() {
             <>
           {/* Create / Edit Form */}
           <section
+            id="event-form-panel"
             aria-label="Form tambah atau edit event"
-            className="bg-surface-container border border-outline-strong rounded-lg p-6 flex flex-col gap-4"
+            className="scroll-mt-24 bg-surface-container border border-outline-strong rounded-lg p-6 flex flex-col gap-4"
           >
             <div className="flex items-center justify-between gap-2 border-b border-outline pb-2">
               <h2 className="font-headline text-headline-sm uppercase text-on-surface">
