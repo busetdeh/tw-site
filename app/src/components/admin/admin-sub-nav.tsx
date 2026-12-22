@@ -9,6 +9,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   ExternalLink,
+  Newspaper,
   Package,
   SlidersHorizontal,
   Users,
@@ -41,6 +42,7 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { label: "Member Payouts", href: "/admin/payouts", match: "prefix", icon: Banknote },
   { label: "Members & Roles", href: "/admin/members", match: "prefix", icon: Users },
   { label: "Events", href: "/admin/events", match: "prefix", icon: CalendarDays },
+  { label: "News & Blog", href: "/admin/news", match: "prefix", icon: Newspaper },
   { label: "Platform Settings", href: "/admin#fee-settings", match: "none", icon: SlidersHorizontal },
   { label: "Live Storefront", href: "/shop", match: "none", icon: ExternalLink },
 ];
