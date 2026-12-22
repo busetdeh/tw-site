@@ -37,7 +37,7 @@ function PostImage({ post, priority = false }: { post: NewsPost; priority?: bool
   );
 }
 
-export function NewsBlog({ posts }: { posts: NewsPost[] }) {
+export function NewsBlog({ posts, embedded = false }: { posts: NewsPost[]; embedded?: boolean }) {
   const [activeCategory, setActiveCategory] = useState<"all" | NewsCategory>("all");
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
@@ -53,7 +53,7 @@ export function NewsBlog({ posts }: { posts: NewsPost[] }) {
   const featuredPost = posts.find((post) => post.isFeatured) ?? posts[0];
 
   return (
-    <main className="flex-1 py-8 sm:py-12">
+    <section className={cn(embedded ? "border-t border-outline py-10 sm:py-12" : "flex-1 py-8 sm:py-12")}>
       <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 flex flex-col gap-8 sm:gap-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline pb-5 sm:pb-6">
           <div className="flex flex-col gap-1">
@@ -188,6 +188,6 @@ export function NewsBlog({ posts }: { posts: NewsPost[] }) {
           </div>
         )}
       </div>
-    </main>
+    </section>
   );
 }

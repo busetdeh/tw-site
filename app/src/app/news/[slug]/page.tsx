@@ -4,49 +4,9 @@ import { ArrowLeft, ArrowRight, CalendarDays, Clock3, MapPin } from "lucide-reac
 import { notFound } from "next/navigation";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { DEMO_NEWS_POSTS, type NewsPost } from "@/data/news";
-import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { getPublishedNewsPost } from "@/lib/news";
 
 export const dynamic = "force-dynamic";
-
-async function getNewsPost(slug: string): Promise<NewsPost | null> {
-  if (!isSupabaseConfigured()) {
-    return DEMO_NEWS_POSTS.find((post) => post.slug === slug) ?? null;
-  }
-
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("news_posts")
-      .select("*")
-      .eq("slug", slug)
-      .eq("is_published", true)
-      .maybeSingle();
-
-    if (error || !data) return DEMO_NEWS_POSTS.find((post) => post.slug === slug) ?? null;
-
-    return {
-      id: data.id,
-      slug: data.slug,
-      title: data.title,
-      category: data.category,
-      categoryLabel: data.category_label,
-      summary: data.summary,
-      content: data.content,
-      coverImage: data.cover_image,
-      imageAlt: data.image_alt,
-      location: data.location,
-      publishedAt: data.published_at,
-      authorName: data.author_name,
-      authorAvatar: data.author_avatar,
-      readMinutes: data.read_minutes,
-      isFeatured: data.is_featured,
-    } as NewsPost;
-  } catch {
-    return DEMO_NEWS_POSTS.find((post) => post.slug === slug) ?? null;
-  }
-}
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleDateString("id-ID", {
@@ -58,7 +18,7 @@ function formatDate(value: string): string {
 
 export default async function NewsDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const post = await getNewsPost(slug);
+  const post = await getPublishedNewsPost(slug);
   if (!post) notFound();
 
   const paragraphs = post.content.split("\n\n").filter(Boolean);

@@ -3,8 +3,10 @@ import Image from "next/image";
 import { Calendar, MapPin, Trophy, Users } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { NewsBlog } from "@/components/news/news-blog";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { getPublishedNews } from "@/lib/news";
 import { formatRupiah } from "@/lib/utils";
 import type { EventItem } from "@/types/database";
 
@@ -45,7 +47,10 @@ async function getPublishedEvents(): Promise<EventItem[]> {
 }
 
 export default async function EventsPage() {
-  const publishedEvents = await getPublishedEvents();
+  const [publishedEvents, newsPosts] = await Promise.all([
+    getPublishedEvents(),
+    getPublishedNews(),
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -227,6 +232,8 @@ export default async function EventsPage() {
           </div>
         </section>
       </main>
+
+      <NewsBlog posts={newsPosts} embedded />
 
       <Footer />
     </div>
