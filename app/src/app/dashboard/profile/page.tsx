@@ -14,6 +14,7 @@ import {
 import { useAuth } from "@/components/auth/auth-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { CityPicker } from "@/components/ui/city-picker";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { uploadUserImage } from "@/lib/supabase/storage";
@@ -500,20 +501,14 @@ export default function MemberProfileSettingsPage() {
                     htmlFor="prof-city"
                     className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
                   >
-                    Chapter / Kota
+                    Kota
                   </label>
-                  <select
+                  <CityPicker
                     id="prof-city"
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
-                  >
-                    <option value="Jakarta Selatan">Jakarta Selatan</option>
-                    <option value="Jakarta Utara">Jakarta Utara</option>
-                    <option value="Bandung">Bandung</option>
-                    <option value="Surabaya">Surabaya</option>
-                    <option value="Yogyakarta">Yogyakarta</option>
-                  </select>
+                    onChange={setCity}
+                    placeholder="Pilih atau masukkan kota..."
+                  />
                 </div>
 
                 <div className="flex flex-col gap-1">
