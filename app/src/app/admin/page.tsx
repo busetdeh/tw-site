@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
-import { AdminSubNav } from "@/components/admin/admin-sub-nav";
+import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
@@ -165,9 +165,7 @@ export default function AdminOperationsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
-      <AdminSubNav />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-6 py-10 flex flex-col gap-8">
+      <AdminShell>
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline pb-6">
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-primary">
@@ -221,7 +219,7 @@ export default function AdminOperationsPage() {
         {/* Split Operations */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: Moderation & Rentals */}
-          <section className="lg:col-span-7 rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
+          <section id="ops-workspace" className="lg:col-span-7 rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -319,7 +317,7 @@ export default function AdminOperationsPage() {
 
           {/* Right: Platform Fee Config & Payouts */}
           <div className="lg:col-span-5 flex flex-col gap-6">
-            <section className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
+            <section id="fee-settings" className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
               <h2 className="font-headline text-headline-sm uppercase text-on-surface">
                 Platform Fee Settings
               </h2>
@@ -380,7 +378,7 @@ export default function AdminOperationsPage() {
               </button>
             </section>
 
-            <section className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
+            <section id="fee-settings" className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
               <h2 className="font-headline text-headline-sm uppercase text-on-surface">
                 Member Payout Queue
               </h2>
@@ -414,7 +412,7 @@ export default function AdminOperationsPage() {
             </section>
           </div>
         </div>
-      </main>
+      </AdminShell>
 
       <Footer />
     </div>

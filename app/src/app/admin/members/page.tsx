@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BadgeCheck, Search } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
-import { AdminSubNav } from "@/components/admin/admin-sub-nav";
+import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
@@ -147,10 +147,7 @@ export default function AdminMembersPage() {
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
-      <AdminSubNav />
-
-      <main className="flex-1 py-8 lg:py-16">
-        <div className="max-w-7xl mx-auto px-4 lg:px-6 flex flex-col gap-8">
+      <AdminShell>
           {!authLoading && !isAdmin && isSupabaseConfigured() && (
             <div className="rounded-md bg-surface-container border border-primary/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-sm text-on-surface">
@@ -269,8 +266,7 @@ export default function AdminMembersPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      </main>
+      </AdminShell>
 
       <Footer />
     </div>
