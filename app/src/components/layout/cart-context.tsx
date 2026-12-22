@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 
 export interface CartItem {
   id: string;
@@ -19,13 +25,16 @@ interface CartContextValue {
   items: CartItem[];
   isOpen: boolean;
   totalCount: number;
+  hydrated: boolean;
   openCart: () => void;
   closeCart: () => void;
   addItem: (item: CartItem) => void;
   updateQty: (id: string, delta: number) => void;
   removeItem: (id: string) => void;
+  clearCart: () => void;
 }
 
+const STORAGE_KEY = "tw_cart_v1";
 const INITIAL_ITEMS: CartItem[] = [];
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -33,6 +42,32 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(INITIAL_ITEMS);
   const [isOpen, setIsOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setItems(parsed as CartItem[]);
+        }
+      }
+    } catch {
+      // Ignore malformed storage
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [items, hydrated]);
 
   const totalCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -41,7 +76,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const existing = prev.find((i) => i.id === incoming.id);
       if (existing) {
         return prev.map((i) =>
-          i.id === incoming.id ? { ...i, quantity: i.quantity + incoming.quantity } : i
+          i.id === incoming.id
+            ? { ...i, quantity: i.quantity + incoming.quantity }
+            : i
         );
       }
       return [...prev, incoming];
@@ -61,17 +98,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) => prev.filter((i) => i.id !== id));
   };
 
+  const clearCart = () => {
+    setItems([]);
+  };
+
   return (
     <CartContext.Provider
       value={{
         items,
         isOpen,
         totalCount,
+        hydrated,
         openCart: () => setIsOpen(true),
         closeCart: () => setIsOpen(false),
         addItem,
         updateQty,
         removeItem,
+        clearCart,
       }}
     >
       {children}

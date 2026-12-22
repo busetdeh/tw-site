@@ -1,9 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Lock, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Lock,
+  Minus,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Trash2,
+} from "lucide-react";
+import { useAuth } from "@/components/auth/auth-context";
+import { useCart, type CartItem } from "@/components/layout/cart-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { formatRupiah } from "@/lib/utils";
@@ -16,23 +27,107 @@ const COURIER_OPTIONS = [
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const [courier1, setCourier1] = useState(18000);
-  const [courier2, setCourier2] = useState(22000);
-  const [rentalHandover, setRentalHandover] = useState(0);
+  const { user, profile } = useAuth();
+  const { items, hydrated, updateQty, removeItem } = useCart();
+
+  // Buyer contact fields (pre-filled from logged-in profile if available)
+  const [fullName, setFullName] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+
+  // Per-seller courier cost map and per-rental handover cost map
+  const [sellerCouriers, setSellerCouriers] = useState<Record<string, number>>({});
+  const [rentalHandovers, setRentalHandovers] = useState<Record<string, number>>({});
   const [paymentMethod, setPaymentMethod] = useState<"qris" | "va" | "ewallet">("qris");
   const [submitted, setSubmitted] = useState(false);
 
-  const itemsSubtotal = 1125000;
-  const mandatoryDeposit = 200000;
-  const shippingTotal = courier1 + courier2 + rentalHandover;
-  const grandTotal = itemsSubtotal + shippingTotal + mandatoryDeposit;
+  useEffect(() => {
+    if (profile) {
+      setFullName((prev) => prev || profile.full_name || "");
+      setWhatsapp((prev) => prev || profile.whatsapp || "");
+      setCity((prev) => prev || profile.city_name || "");
+    }
+    if (user?.email) {
+      setEmail((prev) => prev || user.email || "");
+    }
+  }, [user, profile]);
+
+  // Split regular items (grouped by seller) and rental items
+  const { sellerGroups, rentalItems } = useMemo(() => {
+    const groups = new Map<string, CartItem[]>();
+    const rentals: CartItem[] = [];
+
+    for (const item of items) {
+      if (item.isRental) {
+        rentals.push(item);
+      } else {
+        const key = item.seller || "Official TW";
+        const list = groups.get(key) ?? [];
+        list.push(item);
+        groups.set(key, list);
+      }
+    }
+
+    return {
+      sellerGroups: Array.from(groups.entries()).map(([seller, list]) => ({
+        seller,
+        items: list,
+      })),
+      rentalItems: rentals,
+    };
+  }, [items]);
+
+  const itemsSubtotal = useMemo(
+    () =>
+      sellerGroups.reduce(
+        (sum, group) =>
+          sum + group.items.reduce((s, i) => s + i.price * i.quantity, 0),
+        0
+      ),
+    [sellerGroups]
+  );
+
+  const rentalSubtotal = useMemo(
+    () =>
+      rentalItems.reduce(
+        (sum, i) => sum + i.price * (i.rentalDays ?? 1) * i.quantity,
+        0
+      ),
+    [rentalItems]
+  );
+
+  const mandatoryDeposit = useMemo(
+    () =>
+      rentalItems.reduce(
+        (sum, i) => sum + (i.depositAmount ?? 0) * i.quantity,
+        0
+      ),
+    [rentalItems]
+  );
+
+  const shippingTotal = useMemo(() => {
+    const regularShipping = sellerGroups.reduce(
+      (sum, g) => sum + (sellerCouriers[g.seller] ?? COURIER_OPTIONS[0].value),
+      0
+    );
+    const rentalShipping = rentalItems.reduce(
+      (sum, i) => sum + (rentalHandovers[i.id] ?? 0),
+      0
+    );
+    return regularShipping + rentalShipping;
+  }, [sellerGroups, sellerCouriers, rentalItems, rentalHandovers]);
+
+  const grandTotal = itemsSubtotal + rentalSubtotal + shippingTotal + mandatoryDeposit;
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-8 lg:py-12 flex flex-col gap-5 sm:gap-6">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Link
             href="/shop"
             className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface"
@@ -49,200 +144,418 @@ export default function CheckoutPage() {
           CHECKOUT
         </h1>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Forms */}
-          <div className="lg:col-span-7 flex flex-col gap-6">
-            {/* Contact */}
-            <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
-                1. Buyer / Pilot Contact
+        {!hydrated ? (
+          <div className="rounded-md bg-surface-container border border-outline p-12 text-center text-sm text-on-surface-muted">
+            Memuat keranjang belanjamu...
+          </div>
+        ) : items.length === 0 ? (
+          <div className="rounded-md bg-surface-container border border-outline p-10 sm:p-14 flex flex-col items-center justify-center text-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-surface-deep border border-outline flex items-center justify-center">
+              <ShoppingBag className="w-6 h-6 text-on-surface-muted" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <h2 className="font-headline text-headline-md uppercase text-on-surface">
+                Keranjang Belanja Kosong
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <input type="text" placeholder="Full Name" defaultValue="Rama Pratama" className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0" />
-                <input type="tel" placeholder="WhatsApp Number" defaultValue="081234567890" className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0" />
-              </div>
-              <input type="email" placeholder="Email Address" defaultValue="pilot@throttlewarriors.id" className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0" />
-            </section>
-
-            {/* Address */}
-            <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
-                2. Shipping Address (RajaOngkir)
-              </h2>
-              <input type="text" placeholder="Street address, unit, landmark" defaultValue="Jl. Kemang Raya No. 42, Jakarta Selatan" className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0" />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <input type="text" placeholder="City / District" defaultValue="Jakarta Selatan" className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0" />
-                <input type="text" placeholder="Postal Code" defaultValue="12730" className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0" />
-              </div>
-            </section>
-
-            {/* Grouped Fulfillment */}
-            <section className="flex flex-col gap-4">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
-                3. Fulfillment per Seller &amp; Rental
-              </h2>
-
-              <div className="rounded-md bg-surface-container border border-outline p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between text-xs uppercase tracking-wider">
-                  <span className="font-semibold text-on-surface">Shipment 1 • Official TW (Jakarta)</span>
-                  <span className="text-on-surface-muted">1 Item • 260g</span>
+              <p className="text-sm text-on-surface-muted max-w-md">
+                Belum ada produk atau unit sewa di keranjangmu. Tambahkan item dari marketplace atau halaman rental terlebih dahulu.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <Link
+                href="/shop"
+                className="px-5 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider transition-colors"
+              >
+                Explore Marketplace
+              </Link>
+              <Link
+                href="/rentals"
+                className="px-5 py-2.5 rounded border border-secondary hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors"
+              >
+                Browse Rentals
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left Forms */}
+            <div className="lg:col-span-7 flex flex-col gap-6">
+              {/* Contact */}
+              <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
+                  1. Buyer / Pilot Contact
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <input
+                    type="text"
+                    placeholder="Full Name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0"
+                  />
+                  <input
+                    type="tel"
+                    placeholder="WhatsApp Number"
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0"
+                  />
                 </div>
-                <p className="text-sm text-on-surface-muted">TW Carbon Pit Tee (Size L) — Rp 225.000</p>
-                <select
-                  aria-label="Courier for Official TW"
-                  value={courier1}
-                  onChange={(e) => setCourier1(Number(e.target.value))}
-                  className="rounded bg-surface border border-outline text-sm px-3 py-2 text-on-surface focus:border-secondary focus:ring-0"
-                >
-                  {COURIER_OPTIONS.map((c) => (
-                    <option key={c.label} value={c.value}>
-                      {c.label} — {formatRupiah(c.value)}
-                    </option>
+                <input
+                  type="email"
+                  placeholder="Email Address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0"
+                />
+              </section>
+
+              {/* Address */}
+              <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
+                  2. Shipping Address (RajaOngkir)
+                </h2>
+                <input
+                  type="text"
+                  placeholder="Street address, unit, landmark"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <input
+                    type="text"
+                    placeholder="City / District"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Postal Code"
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value)}
+                    className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface focus:border-secondary focus:ring-0"
+                  />
+                </div>
+              </section>
+
+              {/* Dynamic Grouped Fulfillment */}
+              <section className="flex flex-col gap-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
+                  3. Fulfillment per Seller &amp; Rental
+                </h2>
+
+                {sellerGroups.map((group, idx) => {
+                  const totalQty = group.items.reduce((s, i) => s + i.quantity, 0);
+                  const selectedCourier =
+                    sellerCouriers[group.seller] ?? COURIER_OPTIONS[0].value;
+
+                  return (
+                    <div
+                      key={group.seller}
+                      className="rounded-md bg-surface-container border border-outline p-4 flex flex-col gap-3"
+                    >
+                      <div className="flex items-center justify-between text-xs uppercase tracking-wider gap-2">
+                        <span className="font-semibold text-on-surface truncate">
+                          Shipment {idx + 1} • {group.seller}
+                        </span>
+                        <span className="text-on-surface-muted shrink-0 tabular-nums">
+                          {totalQty} {totalQty === 1 ? "Item" : "Items"}
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-outline">
+                        {group.items.map((item) => (
+                          <div
+                            key={item.id}
+                            className="py-3 first:pt-1 flex items-center gap-3"
+                          >
+                            <div className="relative w-14 h-14 rounded bg-surface-deep border border-outline overflow-hidden shrink-0">
+                              {item.image && (
+                                <Image
+                                  src={item.image}
+                                  alt={item.title}
+                                  fill
+                                  sizes="56px"
+                                  unoptimized={item.image.startsWith("http")}
+                                  className="object-cover"
+                                />
+                              )}
+                            </div>
+
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-semibold text-on-surface truncate">
+                                {item.title}
+                              </p>
+                              {item.variant && (
+                                <p className="text-xs text-on-surface-muted truncate">
+                                  {item.variant}
+                                </p>
+                              )}
+                              <p className="text-xs font-semibold text-on-surface tabular-nums mt-0.5">
+                                {formatRupiah(item.price * item.quantity)}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                aria-label={`Kurangi ${item.title}`}
+                                onClick={() => updateQty(item.id, -1)}
+                                className="w-7 h-7 rounded bg-surface border border-outline hover:border-secondary flex items-center justify-center text-on-surface cursor-pointer"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="w-6 text-center text-xs font-semibold tabular-nums">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Tambah ${item.title}`}
+                                onClick={() => updateQty(item.id, 1)}
+                                className="w-7 h-7 rounded bg-surface border border-outline hover:border-secondary flex items-center justify-center text-on-surface cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Hapus ${item.title}`}
+                                onClick={() => removeItem(item.id)}
+                                className="w-7 h-7 rounded bg-surface border border-outline hover:border-primary hover:text-primary flex items-center justify-center text-on-surface-muted cursor-pointer ml-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <select
+                        aria-label={`Courier for ${group.seller}`}
+                        value={selectedCourier}
+                        onChange={(e) =>
+                          setSellerCouriers((prev) => ({
+                            ...prev,
+                            [group.seller]: Number(e.target.value),
+                          }))
+                        }
+                        className="rounded bg-surface border border-outline text-sm px-3 py-2 text-on-surface focus:border-secondary focus:ring-0"
+                      >
+                        {COURIER_OPTIONS.map((c) => (
+                          <option key={c.label} value={c.value}>
+                            {c.label} — {formatRupiah(c.value)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
+
+                {rentalItems.map((item) => {
+                  const days = item.rentalDays ?? 1;
+                  const handoverFee = rentalHandovers[item.id] ?? 0;
+                  const lineRentalFee = item.price * days * item.quantity;
+                  const lineDeposit = (item.depositAmount ?? 0) * item.quantity;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-md bg-surface-container border border-primary/60 p-4 flex flex-col gap-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs uppercase tracking-wider">
+                        <span className="font-semibold text-primary">
+                          Rental • {item.seller}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded-sm bg-secondary text-on-secondary text-[10px] font-bold">
+                          DEPOSIT REQUIRED
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <div className="relative w-14 h-14 rounded bg-surface-deep border border-outline overflow-hidden shrink-0">
+                          {item.image && (
+                            <Image
+                              src={item.image}
+                              alt={item.title}
+                              fill
+                              sizes="56px"
+                              unoptimized={item.image.startsWith("http")}
+                              className="object-cover"
+                            />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold text-on-surface truncate">
+                            {item.title}
+                          </p>
+                          <p className="text-xs text-on-surface-muted tabular-nums">
+                            {days} {days === 1 ? "day" : "days"} × {formatRupiah(item.price)} ={" "}
+                            {formatRupiah(lineRentalFee)}
+                            {lineDeposit > 0 && (
+                              <> • Deposit {formatRupiah(lineDeposit)}</>
+                            )}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Hapus ${item.title}`}
+                          onClick={() => removeItem(item.id)}
+                          className="w-7 h-7 rounded bg-surface border border-outline hover:border-primary hover:text-primary flex items-center justify-center text-on-surface-muted cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3 text-sm pt-1">
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name={`rental-handover-${item.id}`}
+                            checked={handoverFee === 0}
+                            onChange={() =>
+                              setRentalHandovers((prev) => ({
+                                ...prev,
+                                [item.id]: 0,
+                              }))
+                            }
+                            className="text-primary focus:ring-0 bg-surface border-outline"
+                          />
+                          <span>Basecamp Pickup (Free)</span>
+                        </label>
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name={`rental-handover-${item.id}`}
+                            checked={handoverFee === 35000}
+                            onChange={() =>
+                              setRentalHandovers((prev) => ({
+                                ...prev,
+                                [item.id]: 35000,
+                              }))
+                            }
+                            className="text-primary focus:ring-0 bg-surface border-outline"
+                          />
+                          <span>Instant Courier (Rp 35.000)</span>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+
+              {/* Payment Method */}
+              <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-3">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
+                  4. Payment Method (Midtrans / Xendit)
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[
+                    { id: "qris", title: "QRIS", sub: "Instant scan" },
+                    { id: "va", title: "Virtual Account", sub: "BCA / Mandiri / BNI" },
+                    { id: "ewallet", title: "E-Wallet", sub: "GoPay / OVO" },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(m.id as "qris" | "va" | "ewallet")}
+                      className={`p-3 rounded-md text-left cursor-pointer transition-colors ${
+                        paymentMethod === m.id
+                          ? "border-2 border-primary bg-surface-container-high"
+                          : "border border-outline bg-surface hover:border-outline-strong"
+                      }`}
+                    >
+                      <p className="text-sm font-semibold text-on-surface">{m.title}</p>
+                      <p className="text-xs text-on-surface-muted">{m.sub}</p>
+                    </button>
                   ))}
-                </select>
-              </div>
-
-              <div className="rounded-md bg-surface-container border border-outline p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between text-xs uppercase tracking-wider">
-                  <span className="font-semibold text-on-surface">Shipment 2 • @VortexFPV (Bandung)</span>
-                  <span className="text-on-surface-muted">1 Item • 120g</span>
                 </div>
-                <p className="text-sm text-on-surface-muted">T-Motor F60 Pro V 1950KV (Used) — Rp 450.000</p>
-                <select
-                  aria-label="Courier for @VortexFPV"
-                  value={courier2}
-                  onChange={(e) => setCourier2(Number(e.target.value))}
-                  className="rounded bg-surface border border-outline text-sm px-3 py-2 text-on-surface focus:border-secondary focus:ring-0"
-                >
-                  <option value={22000}>JNE Reguler (2–3 days) — Rp 22.000</option>
-                  <option value={32000}>SiCepat BEST (1 day) — Rp 32.000</option>
-                </select>
-              </div>
+              </section>
+            </div>
 
-              <div className="rounded-md bg-surface-container border border-primary/60 p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between text-xs uppercase tracking-wider">
-                  <span className="font-semibold text-primary">Rental • TW Streamer Gear (24–27 Jan)</span>
-                  <span className="px-1.5 py-0.5 rounded-sm bg-secondary text-on-secondary text-[10px] font-bold">
-                    DEPOSIT REQUIRED
+            {/* Right Summary */}
+            <aside className="lg:col-span-5 lg:sticky lg:top-24 rounded-md bg-surface-container border border-outline p-4 sm:p-6 flex flex-col gap-4">
+              <h2 className="font-headline text-headline-sm uppercase text-on-surface">
+                ORDER SUMMARY
+              </h2>
+
+              <div className="flex flex-col gap-2 text-sm">
+                {itemsSubtotal > 0 && (
+                  <div className="flex justify-between text-on-surface-muted">
+                    <span>Items Subtotal</span>
+                    <span className="tabular-nums text-on-surface">
+                      {formatRupiah(itemsSubtotal)}
+                    </span>
+                  </div>
+                )}
+                {rentalSubtotal > 0 && (
+                  <div className="flex justify-between text-on-surface-muted">
+                    <span>Rental Fee Subtotal</span>
+                    <span className="tabular-nums text-on-surface">
+                      {formatRupiah(rentalSubtotal)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-on-surface-muted">
+                  <span>
+                    Shipping ({sellerGroups.length}{" "}
+                    {sellerGroups.length === 1 ? "Shipment" : "Shipments"}
+                    {rentalItems.length > 0 ? ` + ${rentalItems.length} Rental` : ""})
+                  </span>
+                  <span className="tabular-nums text-on-surface">
+                    {shippingTotal === 0 ? "Free" : formatRupiah(shippingTotal)}
                   </span>
                 </div>
-                <p className="text-sm text-on-surface-muted">
-                  Ground Station Streamer Pack (3 Days) — Rp 450.000 + Deposit Rp 200.000
-                </p>
-                <div className="flex flex-wrap gap-3 text-sm">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="rental-handover"
-                      checked={rentalHandover === 0}
-                      onChange={() => setRentalHandover(0)}
-                      className="text-primary focus:ring-0 bg-surface border-outline"
-                    />
-                    <span>Basecamp Pickup (Free)</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="rental-handover"
-                      checked={rentalHandover === 35000}
-                      onChange={() => setRentalHandover(35000)}
-                      className="text-primary focus:ring-0 bg-surface border-outline"
-                    />
-                    <span>Instant Courier (Rp 35.000)</span>
-                  </label>
-                </div>
+                {mandatoryDeposit > 0 && (
+                  <div className="flex justify-between text-on-surface-muted">
+                    <span>Mandatory Rental Deposit</span>
+                    <span className="tabular-nums text-primary font-medium">
+                      {formatRupiah(mandatoryDeposit)}
+                    </span>
+                  </div>
+                )}
               </div>
-            </section>
 
-            {/* Payment Method */}
-            <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
-                4. Payment Method (Midtrans / Xendit)
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {[
-                  { id: "qris", title: "QRIS", sub: "Instant scan" },
-                  { id: "va", title: "Virtual Account", sub: "BCA / Mandiri / BNI" },
-                  { id: "ewallet", title: "E-Wallet", sub: "GoPay / OVO" },
-                ].map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setPaymentMethod(m.id as "qris" | "va" | "ewallet")}
-                    className={`p-3 rounded-md text-left cursor-pointer transition-colors ${
-                      paymentMethod === m.id
-                        ? "border-2 border-primary bg-surface-container-high"
-                        : "border border-outline bg-surface hover:border-outline-strong"
-                    }`}
-                  >
-                    <p className="text-sm font-semibold text-on-surface">{m.title}</p>
-                    <p className="text-xs text-on-surface-muted">{m.sub}</p>
-                  </button>
-                ))}
-              </div>
-            </section>
-          </div>
-
-          {/* Right Summary */}
-          <aside className="lg:col-span-5 lg:sticky lg:top-24 rounded-md bg-surface-container border border-outline p-4 sm:p-6 flex flex-col gap-4">
-            <h2 className="font-headline text-headline-sm uppercase text-on-surface">
-              ORDER SUMMARY
-            </h2>
-
-            <div className="flex flex-col gap-2 text-sm">
-              <div className="flex justify-between text-on-surface-muted">
-                <span>Items &amp; Rental Subtotal</span>
-                <span className="tabular-nums text-on-surface">{formatRupiah(itemsSubtotal)}</span>
-              </div>
-              <div className="flex justify-between text-on-surface-muted">
-                <span>Shipping (2 Shipments)</span>
-                <span className="tabular-nums text-on-surface">{formatRupiah(shippingTotal)}</span>
-              </div>
-              <div className="flex justify-between text-on-surface-muted">
-                <span>Mandatory Rental Deposit</span>
-                <span className="tabular-nums text-primary font-medium">{formatRupiah(mandatoryDeposit)}</span>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-outline flex justify-between items-baseline">
-              <span className="text-sm font-semibold uppercase tracking-wider">Total</span>
-              <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                {formatRupiah(grandTotal)}
-              </span>
-            </div>
-
-            {submitted && (
-              <div className="p-3 rounded bg-surface border border-primary/50 text-xs text-on-surface flex items-center justify-between gap-2">
-                <span>
-                  Demo invoice created via <strong>{paymentMethod.toUpperCase()}</strong>!
+              <div className="pt-3 border-t border-outline flex justify-between items-baseline">
+                <span className="text-sm font-semibold uppercase tracking-wider">Total</span>
+                <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                  {formatRupiah(grandTotal)}
                 </span>
-                <Link
-                  href={`/orders/status/TW-2026-0891?method=${paymentMethod}`}
-                  className="text-primary font-semibold uppercase tracking-wider hover:underline shrink-0"
-                >
-                  View Receipt
-                </Link>
               </div>
-            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setSubmitted(true);
-                router.push(`/orders/status/TW-2026-0891?method=${paymentMethod}`);
-              }}
-              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors cursor-pointer"
-            >
-              <Lock className="w-4 h-4" />
-              {submitted ? "Invoice Generated" : "Pay Now"}
-            </button>
+              {submitted && (
+                <div className="p-3 rounded bg-surface border border-primary/50 text-xs text-on-surface flex items-center justify-between gap-2">
+                  <span>
+                    Demo invoice created via <strong>{paymentMethod.toUpperCase()}</strong>!
+                  </span>
+                  <Link
+                    href={`/orders/status/TW-2026-0891?method=${paymentMethod}`}
+                    className="text-primary font-semibold uppercase tracking-wider hover:underline shrink-0"
+                  >
+                    View Receipt
+                  </Link>
+                </div>
+              )}
 
-            <p className="inline-flex items-center justify-center gap-1.5 text-xs text-on-surface-muted text-center">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              Payment held safely in escrow until items are received.
-            </p>
-          </aside>
-        </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmitted(true);
+                  router.push(`/orders/status/TW-2026-0891?method=${paymentMethod}`);
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                <Lock className="w-4 h-4" />
+                {submitted ? "Invoice Generated" : "Pay Now"}
+              </button>
+
+              <p className="inline-flex items-center justify-center gap-1.5 text-xs text-on-surface-muted text-center">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                Payment held safely in escrow until items are received.
+              </p>
+            </aside>
+          </div>
+        )}
       </main>
 
       <Footer />
