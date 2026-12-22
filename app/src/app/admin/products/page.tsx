@@ -454,6 +454,12 @@ export default function AdminProductsPage() {
               Catalog &amp; Rental CRUD
             </Link>
             <Link
+              href="/admin/events"
+              className="font-label text-label-md uppercase tracking-wider text-on-surface-muted hover:text-on-surface transition-colors whitespace-nowrap"
+            >
+              Event Management
+            </Link>
+            <Link
               href="/shop"
               className="font-label text-label-md uppercase tracking-wider text-on-surface-muted hover:text-on-surface transition-colors whitespace-nowrap"
             >
