@@ -9,6 +9,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { uploadStorageImage } from "@/lib/supabase/storage";
 import { cn, formatRupiah } from "@/lib/utils";
 import type { PayoutStatus, SellerPayout } from "@/types/database";
 
@@ -163,11 +164,12 @@ export default function AdminPayoutsPage() {
     setErrorMsg(null);
     try {
       const supabase = createClient();
-      const path = `${row.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const { error: uploadErr } = await supabase.storage
-        .from("payout-proofs")
-        .upload(path, file, { upsert: true });
-      if (uploadErr) throw uploadErr;
+      const { path } = await uploadStorageImage("payout-proofs", row.id, file, {
+        maxWidth: 1280,
+        maxHeight: 1280,
+        maxSizeKB: 350,
+        upsert: true,
+      });
 
       const { error: updateErr } = await supabase
         .from("seller_payouts")
