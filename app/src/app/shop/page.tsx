@@ -373,10 +373,10 @@ export default function ShopPage() {
             </div>
 
             {/* 2. Category & Filter Bar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
               {/* Primary Horizontal Tabs */}
               <div
-                className="flex flex-wrap items-center gap-2"
+                className="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0 xl:flex-nowrap xl:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 role="tablist"
                 aria-label="Catalog categories"
               >
@@ -391,7 +391,7 @@ export default function ShopPage() {
                       setPage(1);
                     }}
                     className={cn(
-                      "px-4 py-1.5 rounded-sm font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer",
+                      "shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-sm font-label text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer",
                       category === cat.value
                         ? "bg-primary text-on-primary"
                         : "bg-surface-container border border-outline hover:border-outline-strong text-on-surface-muted hover:text-on-surface"
@@ -403,7 +403,7 @@ export default function ShopPage() {
               </div>
 
               {/* Compact Secondary Filter Strip + Column Switcher */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 shrink-0">
                 <select
                   aria-label="Condition"
                   value={condition}
@@ -411,7 +411,7 @@ export default function ShopPage() {
                     setCondition(e.target.value as "all" | "New" | "Used");
                     setPage(1);
                   }}
-                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 pl-3 pr-8 focus:border-secondary focus:ring-0"
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-xs py-1.5 pl-2.5 pr-7 focus:border-secondary focus:ring-0"
                 >
                   <option value="all">Condition: All</option>
                   <option value="New">New</option>
@@ -425,7 +425,7 @@ export default function ShopPage() {
                     setSellerType(e.target.value as SellerFilter);
                     setPage(1);
                   }}
-                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 pl-3 pr-8 focus:border-secondary focus:ring-0"
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-xs py-1.5 pl-2.5 pr-7 focus:border-secondary focus:ring-0"
                 >
                   <option value="all">Seller: All</option>
                   <option value="official">Official TW</option>
@@ -439,7 +439,7 @@ export default function ShopPage() {
                     setCityFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 pl-3 pr-8 focus:border-secondary focus:ring-0"
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-xs py-1.5 pl-2.5 pr-7 focus:border-secondary focus:ring-0"
                 >
                   <option value="all">City: All</option>
                   {availableCities.map((city) => (
@@ -453,13 +453,13 @@ export default function ShopPage() {
                 <div
                   role="group"
                   aria-label="Columns per row"
-                  className="hidden lg:inline-flex items-center gap-0.5 rounded bg-surface-container border border-outline p-1"
+                  className="hidden lg:inline-flex items-center gap-0.5 rounded bg-surface-container border border-outline p-0.5 shrink-0"
                 >
                   <span
-                    className="inline-flex items-center justify-center px-2 text-on-surface-muted"
+                    className="inline-flex items-center justify-center px-1.5 text-on-surface-muted"
                     aria-hidden="true"
                   >
-                    <Columns3 className="w-4 h-4" />
+                    <Columns3 className="w-3.5 h-3.5" />
                   </span>
                   {GRID_COLS_OPTIONS.map((cols) => (
                     <button
@@ -469,7 +469,7 @@ export default function ShopPage() {
                       aria-pressed={gridCols === cols}
                       onClick={() => handleSetGridCols(cols)}
                       className={cn(
-                        "w-7 h-7 rounded-sm font-label text-xs font-semibold tabular-nums transition-colors cursor-pointer",
+                        "w-6 h-6 rounded-sm font-label text-[11px] font-semibold tabular-nums transition-colors cursor-pointer",
                         gridCols === cols
                           ? "bg-primary text-on-primary"
                           : "text-on-surface-muted hover:text-on-surface hover:bg-surface-container-high"
