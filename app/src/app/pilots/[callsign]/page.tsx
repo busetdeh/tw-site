@@ -4,7 +4,10 @@ import { ArrowLeft, BadgeCheck, MapPin } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { PilotProfileTabs } from "@/components/pilots/pilot-profile-tabs";
+import {
+  PilotProfileTabs,
+  type PilotThreadItem,
+} from "@/components/pilots/pilot-profile-tabs";
 import {
   MARKETPLACE_ITEMS,
   PILOTS,
@@ -13,13 +16,18 @@ import {
 } from "@/data/mock-data";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import type { PilotRig, Product } from "@/types/database";
+import { DEMO_COMMUNITY_POSTS } from "@/lib/community";
+import type { CommunityPost, PilotRig, Product } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
 async function loadPilotData(
   callsign: string
-): Promise<{ pilot: PilotRecord; listings: MarketplaceItem[] } | null> {
+): Promise<{
+  pilot: PilotRecord;
+  listings: MarketplaceItem[];
+  threads: PilotThreadItem[];
+} | null> {
   if (isSupabaseConfigured()) {
     try {
       const supabase = await createClient();
@@ -30,15 +38,36 @@ async function loadPilotData(
         .maybeSingle();
 
       if (p) {
-        const [{ data: rigsData }, { data: prodsData }] = await Promise.all([
-          supabase.from("pilot_rigs").select("*").eq("pilot_id", p.id),
-          supabase
-            .from("products")
-            .select("*, product_variants(stock)")
-            .eq("seller_id", p.id)
-            .eq("moderation_status", "approved")
-            .eq("is_active", true),
-        ]);
+        const [{ data: rigsData }, { data: prodsData }, { data: threadsData }] =
+          await Promise.all([
+            supabase.from("pilot_rigs").select("*").eq("pilot_id", p.id),
+            supabase
+              .from("products")
+              .select("*, product_variants(stock)")
+              .eq("seller_id", p.id)
+              .eq("moderation_status", "approved")
+              .eq("is_active", true),
+            supabase
+              .from("community_posts")
+              .select("*")
+              .eq("author_id", p.id)
+              .is("parent_id", null)
+              .in("moderation_status", ["active", "warning"])
+              .order("created_at", { ascending: false })
+              .limit(30),
+          ]);
+
+        const threads: PilotThreadItem[] = (
+          (threadsData ?? []) as CommunityPost[]
+        ).map((t) => ({
+          id: t.id,
+          content: t.content,
+          tag: t.tag,
+          images: Array.isArray(t.images) ? t.images : [],
+          moderation_status: t.moderation_status,
+          moderation_note: t.moderation_note,
+          created_at: t.created_at,
+        }));
 
         const rigs = ((rigsData ?? []) as PilotRig[]).map((r) => ({
           name: r.name,
@@ -95,6 +124,7 @@ async function loadPilotData(
             rigs,
           },
           listings,
+          threads,
         };
       }
     } catch {
@@ -104,9 +134,21 @@ async function loadPilotData(
 
   const demoPilot = PILOTS.find((p) => p.slug === callsign);
   if (!demoPilot) return null;
+  const demoThreads: PilotThreadItem[] = DEMO_COMMUNITY_POSTS.filter(
+    (p) => p.author.callsign.toLowerCase() === demoPilot.slug.toLowerCase()
+  ).map((t) => ({
+    id: t.id,
+    content: t.content,
+    tag: t.tag,
+    images: t.images,
+    moderation_status: t.moderation_status,
+    moderation_note: t.moderation_note,
+    created_at: t.created_at,
+  }));
   return {
     pilot: demoPilot,
     listings: MARKETPLACE_ITEMS.filter((item) => item.sellerCallsign === demoPilot.slug),
+    threads: demoThreads,
   };
 }
 
@@ -119,7 +161,7 @@ export default async function PilotProfilePage({
   const result = await loadPilotData(callsign);
   if (!result) notFound();
 
-  const { pilot, listings } = result;
+  const { pilot, listings, threads } = result;
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -165,7 +207,7 @@ export default async function PilotProfilePage({
           </div>
         </section>
 
-        <PilotProfileTabs pilot={pilot} listings={listings} />
+        <PilotProfileTabs pilot={pilot} listings={listings} threads={threads} />
       </main>
       <Footer />
     </div>

@@ -19,7 +19,13 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
+import {
+  COMMUNITY_TAG_LABELS,
+  DEMO_COMMUNITY_POSTS,
+  formatRelativeTime,
+} from "@/lib/community";
 import type {
+  CommunityPost,
   EventItem,
   FlySpot,
   GalleryItem,
@@ -46,6 +52,7 @@ async function loadHomeData() {
       galleryRes,
       spotsRes,
       bannersRes,
+      threadsRes,
       pilotCountRes,
       productCountRes,
       eventCountRes,
@@ -94,6 +101,13 @@ async function loadHomeData() {
         .eq("is_active", true)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
+      supabase
+        .from("community_posts")
+        .select("*")
+        .is("parent_id", null)
+        .in("moderation_status", ["active", "warning"])
+        .order("created_at", { ascending: false })
+        .limit(3),
       supabase.from("public_pilots").select("id", { count: "exact", head: true }),
       supabase
         .from("products")
@@ -109,6 +123,22 @@ async function loadHomeData() {
         .select("id", { count: "exact", head: true })
         .eq("is_published", true),
     ]);
+
+    const rawThreads = (threadsRes.data ?? []) as CommunityPost[];
+    const threadAuthorIds = Array.from(new Set(rawThreads.map((t) => t.author_id)));
+    let threadAuthors: {
+      id: string;
+      callsign: string;
+      city_name: string | null;
+      avatar_url: string | null;
+    }[] = [];
+    if (threadAuthorIds.length > 0) {
+      const { data: ta } = await supabase
+        .from("public_pilots")
+        .select("id, callsign, city_name, avatar_url")
+        .in("id", threadAuthorIds);
+      threadAuthors = (ta ?? []) as typeof threadAuthors;
+    }
 
     return {
       products: (productsRes.data ?? []) as Product[],
@@ -140,6 +170,8 @@ async function loadHomeData() {
       gallery: (galleryRes.data ?? []) as GalleryItem[],
       spots: (spotsRes.data ?? []) as FlySpot[],
       banners: (bannersRes.data ?? []) as HeroBanner[],
+      threads: rawThreads,
+      threadAuthors,
       counts: {
         pilots: pilotCountRes.count ?? 0,
         products: productCountRes.count ?? 0,
@@ -958,6 +990,100 @@ export default async function HomePage() {
                       {spot.subtitle}
                     </p>
                   </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Community Feed Teaser */}
+        <section id="community-feed" className="py-16 border-t border-outline">
+          <div className="max-w-7xl mx-auto px-4 lg:px-6 flex flex-col gap-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+                  Diskusi Pilot Terbaru
+                </span>
+                <h2 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
+                  COMMUNITY FEED
+                </h2>
+              </div>
+              <Link
+                href="/community"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface hover:text-primary transition-colors w-fit"
+              >
+                Lihat Semua
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {(live && live.threads.length > 0
+                ? live.threads.map((t) => {
+                    const author =
+                      live.threadAuthors.find((p) => p.id === t.author_id) ||
+                      live.pilots.find((p) => p.id === t.author_id);
+                    return {
+                      id: t.id,
+                      callsign: author?.callsign || "pilot",
+                      city: author?.city_name || null,
+                      avatar: author?.avatar_url || "/images/pilots/image_1.png",
+                      tag: t.tag,
+                      content: t.content,
+                      createdAt: t.created_at,
+                    };
+                  })
+                : DEMO_COMMUNITY_POSTS.slice(0, 3).map((t) => ({
+                    id: t.id,
+                    callsign: t.author.callsign,
+                    city: t.author.city_name,
+                    avatar: t.author.avatar_url || "/images/pilots/image_1.png",
+                    tag: t.tag,
+                    content: t.content,
+                    createdAt: t.created_at,
+                  }))
+              ).map((thread) => (
+                <Link
+                  key={thread.id}
+                  href="/community"
+                  className="p-5 rounded-md bg-surface-container border border-outline hover:border-secondary flex flex-col justify-between gap-4 transition-colors"
+                >
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="relative w-8 h-8 rounded-full overflow-hidden border border-outline-strong bg-surface-deep shrink-0">
+                          <Image
+                            src={thread.avatar}
+                            alt={thread.callsign}
+                            fill
+                            sizes="32px"
+                            unoptimized={thread.avatar.startsWith("http")}
+                            className="object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-on-surface truncate">
+                            @{thread.callsign}
+                          </div>
+                          <div className="text-[11px] text-on-surface-muted truncate">
+                            {[thread.city, formatRelativeTime(thread.createdAt)]
+                              .filter(Boolean)
+                              .join(" • ")}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-sm bg-surface-deep border border-outline text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted shrink-0">
+                        #{COMMUNITY_TAG_LABELS[thread.tag] || thread.tag}
+                      </span>
+                    </div>
+                    <p className="text-sm leading-6 text-on-surface-muted line-clamp-3">
+                      {thread.content}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                    Buka Thread
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
                 </Link>
               ))}
             </div>
