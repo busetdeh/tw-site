@@ -35,9 +35,9 @@ where callsign = 'callsign_kamu';
 ```
 
 ## 5. Alamat Profil & Password
-Untuk menambahkan alamat lengkap pilot, jalankan migration [20261223_profile_address.sql](./migrations/20261223_profile_address.sql) di SQL Editor. Migration ini menambahkan kolom `street_address`, `kelurahan`, dan `kecamatan` pada `profiles`.
+Untuk menambahkan alamat lengkap pilot, jalankan migration [20261223_profile_address.sql](./migrations/20261223_profile_address.sql) di SQL Editor. Migration ini menambahkan alamat jalan, provinsi, kota, kecamatan, kelurahan, kode pos, dan `rajaongkir_destination_id` pada `profiles`.
 
-Setelah migration dijalankan, halaman `/dashboard/profile` menyediakan form alamat lengkap dan **Update Password** melalui Supabase Auth.
+Setelah migration dijalankan, halaman `/dashboard/profile` menyediakan pencarian wilayah dari RajaOngkir, form alamat lengkap, dan **Update Password** melalui Supabase Auth. Isi `RAJAONGKIR_API_KEY` di `.env.local` agar pencarian wilayah aktif; API key tetap dipanggil dari server melalui `/api/shipping/destinations`.
 
 ## 6. Setup Cloudflare R2 untuk Gambar
 Semua gambar dinamis aplikasi diunggah ke Cloudflare R2 melalui endpoint server `/api/upload`. Supabase Storage tidak dipakai sebagai fallback.

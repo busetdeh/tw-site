@@ -36,6 +36,16 @@ interface DisplayRig {
   isPrimary?: boolean;
 }
 
+interface RajaOngkirDestination {
+  id: string | number;
+  label: string;
+  province_name: string;
+  city_name: string;
+  district_name: string;
+  subdistrict_name: string;
+  zip_code: string;
+}
+
 const DEMO_PAYOUTS: PayoutBankAccount[] = [
   {
     id: "pay-1",
@@ -104,6 +114,12 @@ export default function MemberProfileSettingsPage() {
   const [streetAddress, setStreetAddress] = useState("");
   const [kelurahan, setKelurahan] = useState("");
   const [kecamatan, setKecamatan] = useState("");
+  const [provinceName, setProvinceName] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [destinationId, setDestinationId] = useState("");
+  const [destinationSearch, setDestinationSearch] = useState("");
+  const [destinationResults, setDestinationResults] = useState<RajaOngkirDestination[]>([]);
+  const [searchingDestination, setSearchingDestination] = useState(false);
   const [whatsapp, setWhatsapp] = useState("");
   const [social, setSocial] = useState("instagram.com/vortexfpv.id");
   const [bio, setBio] = useState(
@@ -148,6 +164,14 @@ export default function MemberProfileSettingsPage() {
     setStreetAddress(profile.street_address || "");
     setKelurahan(profile.kelurahan || "");
     setKecamatan(profile.kecamatan || "");
+    setProvinceName(profile.province_name || "");
+    setPostalCode(profile.postal_code || "");
+    setDestinationId(profile.rajaongkir_destination_id || "");
+    setDestinationSearch(
+      [profile.kelurahan, profile.kecamatan, profile.city_name, profile.province_name]
+        .filter(Boolean)
+        .join(", ")
+    );
     setWhatsapp(profile.whatsapp || "");
     setSocial(profile.socials?.instagram || "");
     setBio(profile.bio || "");
@@ -179,6 +203,51 @@ export default function MemberProfileSettingsPage() {
         );
       });
   }, [user, profile]);
+
+  useEffect(() => {
+    const query = destinationSearch.trim();
+    if (query.length < 2 || destinationId) {
+      setDestinationResults([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearchingDestination(true);
+      try {
+        const response = await fetch(
+          `/api/shipping/destinations?search=${encodeURIComponent(query)}`,
+          { signal: controller.signal }
+        );
+        const payload = (await response.json().catch(() => null)) as {
+          data?: RajaOngkirDestination[];
+        } | null;
+        setDestinationResults(response.ok && Array.isArray(payload?.data) ? payload.data : []);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          setDestinationResults([]);
+        }
+      } finally {
+        setSearchingDestination(false);
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [destinationSearch, destinationId]);
+
+  const selectDestination = (destination: RajaOngkirDestination) => {
+    setDestinationId(String(destination.id));
+    setProvinceName(destination.province_name);
+    setCity(destination.city_name);
+    setKecamatan(destination.district_name);
+    setKelurahan(destination.subdistrict_name);
+    setPostalCode(destination.zip_code);
+    setDestinationSearch(destination.label);
+    setDestinationResults([]);
+  };
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -227,6 +296,9 @@ export default function MemberProfileSettingsPage() {
           street_address: streetAddress.trim() || null,
           kelurahan: kelurahan.trim() || null,
           kecamatan: kecamatan.trim() || null,
+          province_name: provinceName.trim() || null,
+          rajaongkir_destination_id: destinationId.trim() || null,
+          postal_code: postalCode.trim() || null,
           whatsapp: whatsapp.trim() || null,
           bio: bio.trim() || null,
           socials: { ...(profile?.socials ?? {}), instagram: social.trim() },
@@ -712,6 +784,88 @@ export default function MemberProfileSettingsPage() {
                     value={callsign}
                     onChange={(e) => setCallsign(e.target.value)}
                     className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                </div>
+
+                <div className="md:col-span-2 flex flex-col gap-1 relative">
+                  <label
+                    htmlFor="prof-destination"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Cari Wilayah Pengiriman (RajaOngkir)
+                  </label>
+                  <input
+                    id="prof-destination"
+                    type="search"
+                    value={destinationSearch}
+                    onChange={(e) => {
+                      setDestinationSearch(e.target.value);
+                      setDestinationId("");
+                    }}
+                    placeholder="Cari kelurahan, kecamatan, kota, atau kode pos..."
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                  {searchingDestination && (
+                    <span className="absolute right-3 bottom-3 text-xs text-on-surface-muted">
+                      Mencari...
+                    </span>
+                  )}
+                  {destinationResults.length > 0 && (
+                    <div className="absolute z-20 top-full left-0 right-0 mt-1 max-h-56 overflow-auto rounded border border-outline bg-surface-deep shadow-xl">
+                      {destinationResults.map((destination) => (
+                        <button
+                          key={String(destination.id)}
+                          type="button"
+                          onClick={() => selectDestination(destination)}
+                          className="w-full text-left px-3 py-2 border-b border-outline last:border-0 hover:bg-surface-container-high cursor-pointer"
+                        >
+                          <span className="block text-sm text-on-surface">{destination.label}</span>
+                          <span className="block text-xs text-on-surface-muted">
+                            Kode pos: {destination.zip_code}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {destinationId && (
+                    <span className="text-xs text-secondary">
+                      Destination ID RajaOngkir: {destinationId}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="prof-province"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Provinsi
+                  </label>
+                  <input
+                    id="prof-province"
+                    type="text"
+                    value={provinceName}
+                    onChange={(e) => setProvinceName(e.target.value)}
+                    placeholder="Provinsi"
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="prof-postal-code"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Kode Pos
+                  </label>
+                  <input
+                    id="prof-postal-code"
+                    type="text"
+                    inputMode="numeric"
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                    placeholder="Contoh: 42435"
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2 tabular-nums"
                   />
                 </div>
 

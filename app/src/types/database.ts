@@ -40,6 +40,9 @@ export interface Profile {
   street_address: string | null;
   kelurahan: string | null;
   kecamatan: string | null;
+  province_name: string | null;
+  rajaongkir_destination_id: string | null;
+  postal_code: string | null;
   specialty: string | null;
   role: UserRole;
   is_seller_verified: boolean;
