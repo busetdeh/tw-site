@@ -11,6 +11,7 @@ import {
   Loader2,
   MapPin,
   Package,
+  Printer,
   RefreshCw,
   ScanLine,
   Search,
@@ -392,6 +393,84 @@ export default function AdminOrdersPage() {
     fetchOrders();
   };
 
+  const handleMarkCompleted = async (
+    order: AdminOrderView,
+    sub: AdminOrderView["subOrders"][number]
+  ) => {
+    setBusyKey(`complete-${sub.id}`);
+    setErrorMsg(null);
+    const supabase = createClient();
+
+    const { error } = await supabase
+      .from("sub_orders")
+      .update({ fulfillment_status: "completed" })
+      .eq("id", sub.id);
+
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    showToast(`Order ${order.orderNumber} (${sub.sellerLabel}) ditandai SELESAI.`);
+    fetchOrders();
+  };
+
+  const handlePrintLabel = (order: AdminOrderView) => {
+    const win = window.open("", "_blank", "width=460,height=640");
+    if (!win) {
+      setErrorMsg("Popup print diblokir browser. Izinkan popup untuk mencetak label.");
+      return;
+    }
+    const itemsHtml = quickItems
+      .map(
+        (i) =>
+          `<tr><td style="padding:4px 0;border-bottom:1px dashed #ccc;">${i.name}${
+            i.notes ? ` <span style="color:#666;">(${i.notes})</span>` : ""
+          }</td><td style="padding:4px 0;border-bottom:1px dashed #ccc;text-align:right;white-space:nowrap;">x${i.qty}</td></tr>`
+      )
+      .join("");
+    const courierLabel = order.subOrders.map((s) => s.courier).join(", ") || "Kurir";
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Label Pengiriman #${order.orderNumber}</title>
+  <style>
+    @page { size: A6 portrait; margin: 8mm; }
+    body { font-family: Arial, sans-serif; color: #000; margin: 0; font-size: 12px; }
+    .box { border: 2px solid #000; padding: 12px; }
+    .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 10px; }
+    .brand { font-weight: 800; font-size: 14px; letter-spacing: 0.5px; }
+    .ref { font-family: monospace; font-weight: 700; font-size: 13px; }
+    .label { font-size: 10px; text-transform: uppercase; color: #555; font-weight: 700; margin-bottom: 2px; }
+    .recipient { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #000; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; }
+    .courier { margin-top: 10px; padding: 6px 8px; background: #f2f2f2; font-weight: 700; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="head">
+      <div class="brand">THROTTLE WARRIORS</div>
+      <div class="ref">#${order.orderNumber}</div>
+    </div>
+    <div class="recipient">
+      <div class="label">Penerima</div>
+      <div style="font-size:14px;font-weight:700;">${order.buyerName}</div>
+      <div>${order.buyerWhatsapp}</div>
+      <div style="margin-top:4px;">${order.buyerAddress}</div>
+      <div>${order.buyerCity}${order.buyerPostalCode ? ` ${order.buyerPostalCode}` : ""}</div>
+    </div>
+    <div class="label">Daftar Barang (${quickItems.length})</div>
+    <table>${itemsHtml || "<tr><td>Lihat detail order</td></tr>"}</table>
+    <div class="courier">Pengiriman: ${courierLabel}</div>
+  </div>
+  <script>window.onload = () => { window.print(); };</script>
+</body>
+</html>`);
+    win.document.close();
+  };
+
   const handleGeneratePayout = async (
     order: AdminOrderView,
     sub: AdminOrderView["subOrders"][number]
@@ -743,6 +822,19 @@ export default function AdminOrdersPage() {
                                 Proses Pickup
                               </Link>
                             )}
+                            {order.paymentStatus === "paid" &&
+                              sub.fulfillmentStatus !== "completed" &&
+                              sub.fulfillmentStatus !== "cancelled" && (
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `complete-${sub.id}`}
+                                  onClick={() => handleMarkCompleted(order, sub)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-emerald-600/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/25 font-semibold uppercase text-[10px] cursor-pointer disabled:opacity-60"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Tandai Selesai
+                                </button>
+                              )}
                             {sub.hasPayout ? (
                               <span className="px-2 py-1 rounded-sm bg-success/15 border border-success/40 text-green-400 font-semibold uppercase text-[10px]">
                                 Payout Dibuat
@@ -969,6 +1061,14 @@ export default function AdminOrdersPage() {
             </div>
 
             <div className="px-5 py-3.5 border-t border-outline bg-surface-deep flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => handlePrintLabel(quickOrder)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-outline-strong hover:border-secondary text-xs font-semibold uppercase text-on-surface cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print Label A6
+              </button>
               {quickOrder.subOrders.some((s) => s.isSelfPickup) &&
                 quickOrder.paymentStatus === "paid" && (
                   <Link
