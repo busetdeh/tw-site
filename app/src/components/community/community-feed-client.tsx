@@ -1127,7 +1127,7 @@ export function CommunityFeedClient() {
       </aside>
 
       {/* Main Feed Column */}
-      <div className="order-1 lg:order-2 lg:col-span-9 min-w-0 max-w-3xl w-full flex flex-col gap-6">
+      <div className="order-1 lg:order-2 lg:col-span-9 min-w-0 w-full flex flex-col gap-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-outline pb-5">
         <div className="flex flex-col gap-1">
