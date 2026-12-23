@@ -227,7 +227,16 @@ export async function POST(request: Request) {
 
     for (const group of sellerGroups.values()) {
       const chosen = sellerCouriers[group.sellerLabel];
-      const cost = Math.max(0, Number(chosen?.cost ?? 18000));
+      const wantsSelfPickup =
+        typeof chosen?.label === "string" &&
+        /self[- ]?pickup/i.test(chosen.label);
+      const isOfficialMerchOnly =
+        group.items.length > 0 &&
+        group.items.every((entry) => entry.product.listing_type === "official_merch");
+      const cost =
+        wantsSelfPickup && isOfficialMerchOnly
+          ? 0
+          : Math.max(0, Number(chosen?.cost ?? 18000));
       shippingTotal += cost;
     }
 
@@ -263,8 +272,19 @@ export async function POST(request: Request) {
     // 2. Insert sub_orders & order_items per regular seller
     for (const [sellerId, group] of sellerGroups.entries()) {
       const chosen = sellerCouriers[group.sellerLabel];
-      const shipCost = Math.max(0, Number(chosen?.cost ?? 18000));
-      const courierName = chosen?.label || "JNE Reguler (2–3 days)";
+      const wantsSelfPickup =
+        typeof chosen?.label === "string" &&
+        /self[- ]?pickup/i.test(chosen.label);
+      const isOfficialMerchOnly =
+        group.items.length > 0 &&
+        group.items.every((entry) => entry.product.listing_type === "official_merch");
+      const useSelfPickup = wantsSelfPickup && isOfficialMerchOnly;
+      const shipCost = useSelfPickup
+        ? 0
+        : Math.max(0, Number(chosen?.cost ?? 18000));
+      const courierName = useSelfPickup
+        ? "Self-Pickup (Office / Basecamp TW)"
+        : chosen?.label || "JNE Reguler (2–3 days)";
       const groupSubtotal = group.items.reduce(
         (sum, entry) => sum + entry.product.base_price * entry.qty,
         0
@@ -316,7 +336,10 @@ export async function POST(request: Request) {
           order_id: orderRow.id,
           seller_id: r.product.seller_id,
           fulfillment_status: "waiting_payment",
-          courier: r.handoverFee > 0 ? "Instant Courier" : "Pickup at TW Basecamp",
+          courier:
+            r.handoverFee > 0
+              ? "Instant Courier"
+              : "Self-Pickup (Office / Basecamp TW)",
           shipping_cost: r.handoverFee,
           subtotal: lineRentalSubtotal,
         })

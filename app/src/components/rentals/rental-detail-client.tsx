@@ -273,6 +273,7 @@ export function RentalDetailClient({ unit }: { unit: RentalDetailData }) {
               quantity: 1,
               image: unit.image,
               variant: `${days} Days Rental`,
+              listingType: "rental",
               isRental: true,
               rentalDays: days,
               startDate,

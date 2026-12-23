@@ -17,6 +17,7 @@ export interface CartItem {
   quantity: number;
   image: string;
   variant?: string;
+  listingType?: "official_merch" | "sparepart" | "rental";
   isRental?: boolean;
   rentalDays?: number;
   startDate?: string;

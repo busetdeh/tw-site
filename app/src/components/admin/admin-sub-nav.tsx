@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Banknote,
   BarChart3,
+  Bell,
   CalendarDays,
   ClipboardCheck,
   ExternalLink,
@@ -17,10 +18,14 @@ import {
   Package,
   QrCode,
   ReceiptText,
+  ScanLine,
   SlidersHorizontal,
   Users,
   Video,
+  Volume2,
+  VolumeX,
   Wrench,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
@@ -32,13 +37,54 @@ interface SidebarItem {
   href: string;
   match?: "exact" | "prefix" | "none";
   icon: React.ComponentType<{ className?: string }>;
-  badgeKey?: "moderation";
+  badgeKey?: "moderation" | "orders";
+}
+
+const SOUND_STORAGE_KEY = "tw_admin_order_sound";
+
+function playNewOrderChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const playTone = (freq: number, start: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    };
+
+    playTone(880, now, 0.22);
+    playTone(1174.66, now + 0.16, 0.32);
+    setTimeout(() => ctx.close().catch(() => {}), 800);
+  } catch {
+    // Ignore autoplay errors until user interacts
+  }
 }
 
 const ECOMMERCE_ITEMS: SidebarItem[] = [
   { label: "Overview", href: "/admin", match: "exact", icon: BarChart3 },
   { label: "Official Inventory", href: "/admin/products", match: "prefix", icon: Package },
-  { label: "All Orders", href: "/admin/orders", match: "prefix", icon: ReceiptText },
+  {
+    label: "All Orders",
+    href: "/admin/orders",
+    match: "prefix",
+    icon: ReceiptText,
+    badgeKey: "orders",
+  },
+  { label: "QR Pickup Scanner", href: "/admin/pickup", match: "prefix", icon: ScanLine },
   { label: "Streamer Rentals", href: "/admin/rentals", match: "prefix", icon: Video },
   {
     label: "Listing Moderation",
@@ -70,6 +116,35 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
   const [pendingCount, setPendingCount] = useState<number>(0);
+  const [pendingOrderCount, setPendingOrderCount] = useState<number>(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [incomingAlert, setIncomingAlert] = useState<{
+    orderNumber: string;
+    buyerName?: string;
+    total?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SOUND_STORAGE_KEY);
+      if (saved === "0") setSoundEnabled(false);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SOUND_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore
+      }
+      if (next) playNewOrderChime();
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (!isAdmin || !isSupabaseConfigured()) return;
@@ -85,10 +160,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         });
     };
 
+    const fetchPendingOrders = () => {
+      supabase
+        .from("orders")
+        .select("id", { count: "exact", head: true })
+        .eq("payment_status", "pending")
+        .then(({ count }) => {
+          setPendingOrderCount(count ?? 0);
+        });
+    };
+
     fetchPendingCount();
+    fetchPendingOrders();
 
     const handleRefreshEvent = () => fetchPendingCount();
+    const handleOrdersRefresh = () => fetchPendingOrders();
     window.addEventListener("tw:admin-moderation-updated", handleRefreshEvent);
+    window.addEventListener("tw:admin-orders-updated", handleOrdersRefresh);
 
     const channel = supabase
       .channel("admin-sidebar-moderation-badge")
@@ -97,13 +185,43 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         { event: "*", schema: "public", table: "products" },
         fetchPendingCount
       )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "orders" },
+        (payload) => {
+          fetchPendingOrders();
+          const row = payload.new as {
+            order_number?: string;
+            total_amount?: number;
+            shipping_address?: { full_name?: string };
+          };
+          setIncomingAlert({
+            orderNumber: row.order_number || "ORDER BARU",
+            buyerName: row.shipping_address?.full_name,
+            total: row.total_amount,
+          });
+          if (soundEnabled) {
+            playNewOrderChime();
+          }
+          window.dispatchEvent(new CustomEvent("tw:admin-orders-updated"));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "orders" },
+        () => {
+          fetchPendingOrders();
+          window.dispatchEvent(new CustomEvent("tw:admin-orders-updated"));
+        }
+      )
       .subscribe();
 
     return () => {
       window.removeEventListener("tw:admin-moderation-updated", handleRefreshEvent);
+      window.removeEventListener("tw:admin-orders-updated", handleOrdersRefresh);
       supabase.removeChannel(channel);
     };
-  }, [isAdmin, pathname]);
+  }, [isAdmin, pathname, soundEnabled]);
 
   const renderSidebarItem = (item: SidebarItem) => {
     const Icon = item.icon;
@@ -142,6 +260,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             {pendingCount}
           </span>
         )}
+        {item.badgeKey === "orders" && pendingOrderCount > 0 && (
+          <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-black font-label text-label-sm font-bold tabular-nums">
+            {pendingOrderCount}
+          </span>
+        )}
       </Link>
     );
   };
@@ -163,9 +286,34 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
                 E-Commerce
               </span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
-                {isAdmin ? "Admin" : "Preview"}
-              </span>
+              <div className="flex items-center gap-1.5">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={toggleSound}
+                    title={
+                      soundEnabled
+                        ? "Notifikasi suara order aktif (klik untuk mute)"
+                        : "Notifikasi suara order dimatikan (klik untuk aktifkan)"
+                    }
+                    className={cn(
+                      "inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold uppercase cursor-pointer transition-colors",
+                      soundEnabled
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                        : "border-outline bg-surface-deep text-on-surface-muted"
+                    )}
+                  >
+                    {soundEnabled ? (
+                      <Volume2 className="w-3 h-3" />
+                    ) : (
+                      <VolumeX className="w-3 h-3" />
+                    )}
+                  </button>
+                )}
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                  {isAdmin ? "Admin" : "Preview"}
+                </span>
+              </div>
             </div>
             {ECOMMERCE_ITEMS.map(renderSidebarItem)}
           </nav>
@@ -186,6 +334,37 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Content Area */}
         <div className="lg:col-span-9 min-w-0 flex flex-col gap-8">
+          {incomingAlert && (
+            <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/50 p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Bell className="w-5 h-5 text-emerald-400 shrink-0 animate-bounce" />
+                <div className="text-xs sm:text-sm text-on-surface min-w-0">
+                  <strong className="text-emerald-400">Order Baru Masuk!</strong>{" "}
+                  <span className="font-mono font-semibold">
+                    #{incomingAlert.orderNumber}
+                  </span>
+                  {incomingAlert.buyerName ? ` dari ${incomingAlert.buyerName}` : ""}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Link
+                  href="/admin/orders"
+                  onClick={() => setIncomingAlert(null)}
+                  className="px-3 py-1.5 rounded bg-emerald-500 hover:bg-emerald-400 text-black text-[11px] font-bold uppercase tracking-wider"
+                >
+                  Lihat Order
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setIncomingAlert(null)}
+                  aria-label="Tutup notifikasi order baru"
+                  className="p-1 rounded border border-emerald-500/40 text-emerald-300 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           {children}
         </div>
       </div>

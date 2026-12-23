@@ -150,6 +150,7 @@ export function ProductDetailClient({ item }: { item: MarketplaceItem }) {
                   quantity: qty,
                   image: item.image,
                   variant: selectedVariant || item.condition,
+                  listingType: item.listingType,
                 })
               }
               className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-2.5 min-h-[44px] rounded bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors cursor-pointer"

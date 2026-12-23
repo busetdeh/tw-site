@@ -129,6 +129,9 @@ export interface Order {
   payment_gateway: PaymentGateway | null;
   payment_method: string | null;
   payment_ref: string | null;
+  rejection_reason?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -141,6 +144,9 @@ export interface SubOrder {
   courier: string | null;
   shipping_cost: number;
   tracking_number: string | null;
+  tracking_url?: string | null;
+  picked_up_at?: string | null;
+  shipped_at?: string | null;
   subtotal: number;
   created_at: string;
   updated_at: string;

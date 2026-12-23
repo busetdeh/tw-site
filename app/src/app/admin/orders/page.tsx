@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Loader2, RefreshCw, Search, Wallet } from "lucide-react";
+import Image from "next/image";
+import {
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  ScanLine,
+  Search,
+  Truck,
+  Wallet,
+  XCircle,
+} from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
@@ -20,6 +31,8 @@ interface AdminOrderView {
   buyerWhatsapp: string;
   paymentMethod: string;
   paymentStatus: Order["payment_status"];
+  paymentRef: string | null;
+  rejectionReason: string | null;
   totalAmount: number;
   depositTotal: number;
   createdAt: string;
@@ -28,7 +41,9 @@ interface AdminOrderView {
     sellerId: string;
     sellerLabel: string;
     courier: string;
+    isSelfPickup: boolean;
     trackingNumber: string | null;
+    trackingUrl: string | null;
     subtotal: number;
     fulfillmentStatus: SubOrder["fulfillment_status"];
     hasPayout: boolean;
@@ -69,6 +84,11 @@ export default function AdminOrdersPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [trackingDrafts, setTrackingDrafts] = useState<
+    Record<string, { number: string; url: string }>
+  >({});
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -133,6 +153,8 @@ export default function AdminOrdersPage() {
             buyerWhatsapp: addr.whatsapp || "—",
             paymentMethod: (o.payment_method || "qris").toUpperCase(),
             paymentStatus: o.payment_status,
+            paymentRef: o.payment_ref || null,
+            rejectionReason: o.rejection_reason || null,
             totalAmount: o.total_amount,
             depositTotal: o.deposit_total,
             createdAt: o.created_at,
@@ -141,7 +163,9 @@ export default function AdminOrdersPage() {
               sellerId: s.seller_id,
               sellerLabel: sellerMap.get(s.seller_id) || "Seller",
               courier: s.courier || "Courier",
+              isSelfPickup: /self[- ]?pickup|pickup at tw/i.test(s.courier || ""),
               trackingNumber: s.tracking_number,
+              trackingUrl: s.tracking_url || null,
               subtotal: s.subtotal,
               fulfillmentStatus: s.fulfillment_status,
               hasPayout: payoutSubIds.has(s.id),
@@ -157,6 +181,9 @@ export default function AdminOrdersPage() {
 
   useEffect(() => {
     fetchOrders();
+    const onRealtime = () => fetchOrders();
+    window.addEventListener("tw:admin-orders-updated", onRealtime);
+    return () => window.removeEventListener("tw:admin-orders-updated", onRealtime);
   }, [fetchOrders]);
 
   const handleMarkPaid = async (order: AdminOrderView) => {
@@ -164,10 +191,23 @@ export default function AdminOrdersPage() {
     setErrorMsg(null);
     const supabase = createClient();
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from("orders")
-      .update({ payment_status: "paid" })
+      .update({
+        payment_status: "paid",
+        rejection_reason: null,
+        reviewed_at: new Date().toISOString(),
+      })
       .eq("id", order.id);
+
+    // Fallback if optional migration columns haven't been added yet
+    if (error?.message?.includes("column")) {
+      const retry = await supabase
+        .from("orders")
+        .update({ payment_status: "paid" })
+        .eq("id", order.id);
+      error = retry.error;
+    }
 
     if (error) {
       setBusyKey(null);
@@ -182,7 +222,99 @@ export default function AdminOrdersPage() {
       .eq("fulfillment_status", "waiting_payment");
 
     setBusyKey(null);
-    showToast(`Order ${order.orderNumber} ditandai PAID — sub-orders siap diproses penjual.`);
+    window.dispatchEvent(new CustomEvent("tw:admin-orders-updated"));
+    showToast(`Order ${order.orderNumber} disetujui (PAID) — siap diproses / diambil.`);
+    fetchOrders();
+  };
+
+  const handleRejectOrder = async (order: AdminOrderView) => {
+    const reason = rejectReason.trim() || "Bukti transaksi tidak valid atau tidak sesuai total tagihan.";
+    setBusyKey(`reject-${order.id}`);
+    setErrorMsg(null);
+    const supabase = createClient();
+
+    let { error } = await supabase
+      .from("orders")
+      .update({
+        payment_status: "failed",
+        rejection_reason: reason,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", order.id);
+
+    if (error?.message?.includes("column")) {
+      const retry = await supabase
+        .from("orders")
+        .update({ payment_status: "failed" })
+        .eq("id", order.id);
+      error = retry.error;
+    }
+
+    if (error) {
+      setBusyKey(null);
+      setErrorMsg(error.message);
+      return;
+    }
+
+    await supabase
+      .from("sub_orders")
+      .update({ fulfillment_status: "cancelled" })
+      .eq("order_id", order.id);
+
+    setBusyKey(null);
+    setRejectingId(null);
+    setRejectReason("");
+    window.dispatchEvent(new CustomEvent("tw:admin-orders-updated"));
+    showToast(`Order ${order.orderNumber} ditolak (FAILED).`);
+    fetchOrders();
+  };
+
+  const handleSaveTracking = async (
+    order: AdminOrderView,
+    sub: AdminOrderView["subOrders"][number]
+  ) => {
+    const draft = trackingDrafts[sub.id] ?? {
+      number: sub.trackingNumber || "",
+      url: sub.trackingUrl || "",
+    };
+    const num = draft.number.trim();
+    const url = draft.url.trim();
+    if (!num) {
+      setErrorMsg("Masukkan nomor resi kurir terlebih dahulu.");
+      return;
+    }
+
+    setBusyKey(`ship-${sub.id}`);
+    setErrorMsg(null);
+    const supabase = createClient();
+
+    let { error } = await supabase
+      .from("sub_orders")
+      .update({
+        fulfillment_status: "shipped",
+        tracking_number: num,
+        tracking_url: url || null,
+        shipped_at: new Date().toISOString(),
+      })
+      .eq("id", sub.id);
+
+    if (error?.message?.includes("column")) {
+      const retry = await supabase
+        .from("sub_orders")
+        .update({
+          fulfillment_status: "shipped",
+          tracking_number: num,
+        })
+        .eq("id", sub.id);
+      error = retry.error;
+    }
+
+    setBusyKey(null);
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    showToast(`Resi ${num} untuk Order ${order.orderNumber} tersimpan & status DIKIRIM.`);
     fetchOrders();
   };
 
@@ -389,58 +521,213 @@ export default function AdminOrdersPage() {
                     </div>
 
                     {order.paymentStatus === "pending" && (
-                      <button
-                        type="button"
-                        disabled={busyKey === `pay-${order.id}`}
-                        onClick={() => handleMarkPaid(order)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Mark Paid
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyKey === `pay-${order.id}`}
+                          onClick={() => handleMarkPaid(order)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Approve (Paid)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyKey === `reject-${order.id}`}
+                          onClick={() => {
+                            setRejectingId((prev) => (prev === order.id ? null : order.id));
+                            setRejectReason("");
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-primary/60 text-primary hover:bg-primary hover:text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          Reject
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
 
-                {/* Sub Orders */}
-                <div className="divide-y divide-outline">
-                  {order.subOrders.map((sub) => (
-                    <div
-                      key={sub.id}
-                      className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-on-surface font-semibold">
-                          Seller {sub.sellerLabel} • {formatRupiah(sub.subtotal)}
-                        </span>
-                        <span className="text-on-surface-muted">
-                          {sub.courier}
-                          {sub.trackingNumber ? ` • Resi: ${sub.trackingNumber}` : ""} • Status:{" "}
-                          <strong className="uppercase text-on-surface">
-                            {sub.fulfillmentStatus.replace(/_/g, " ")}
-                          </strong>
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {sub.hasPayout ? (
-                          <span className="px-2 py-1 rounded-sm bg-success/15 border border-success/40 text-green-400 font-semibold uppercase text-[10px]">
-                            Payout Dibuat
-                          </span>
-                        ) : order.paymentStatus === "paid" ? (
+                {/* Proof of Payment & Reject Reason Form */}
+                {(order.paymentRef?.startsWith("http") || order.rejectionReason || rejectingId === order.id) && (
+                  <div className="flex flex-col sm:flex-row gap-4 items-start rounded-md bg-surface-deep border border-outline p-3.5">
+                    {order.paymentRef?.startsWith("http") && (
+                      <a
+                        href={order.paymentRef}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="relative w-24 h-24 rounded border border-outline-strong overflow-hidden bg-black shrink-0 hover:border-primary"
+                        title="Klik untuk membuka bukti transaksi"
+                      >
+                        <Image
+                          src={order.paymentRef}
+                          alt={`Bukti ${order.orderNumber}`}
+                          fill
+                          sizes="96px"
+                          unoptimized
+                          className="object-cover"
+                        />
+                      </a>
+                    )}
+                    <div className="flex-1 min-w-0 flex flex-col gap-2 text-xs">
+                      {order.paymentRef?.startsWith("http") && (
+                        <a
+                          href={order.paymentRef}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-emerald-400 hover:underline font-semibold uppercase w-fit"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Lihat Bukti Transaksi Full Size
+                        </a>
+                      )}
+                      {order.rejectionReason && (
+                        <p className="text-primary">
+                          <strong>Alasan penolakan:</strong> {order.rejectionReason}
+                        </p>
+                      )}
+                      {rejectingId === order.id && (
+                        <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                          <input
+                            type="text"
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="Alasan penolakan (mis. nominal tidak sesuai / bukti buram)..."
+                            className="flex-1 rounded bg-surface border border-outline focus:border-primary focus:ring-0 text-xs text-on-surface px-3 py-1.5"
+                          />
                           <button
                             type="button"
-                            disabled={busyKey === `payout-${sub.id}`}
-                            onClick={() => handleGeneratePayout(order, sub)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-surface-deep border border-outline-strong hover:border-secondary text-on-surface font-semibold uppercase text-[10px] cursor-pointer disabled:opacity-60"
+                            disabled={busyKey === `reject-${order.id}`}
+                            onClick={() => handleRejectOrder(order)}
+                            className="px-3 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary font-semibold uppercase text-[11px] cursor-pointer disabled:opacity-60 shrink-0"
                           >
-                            <Wallet className="w-3 h-3" />
-                            Generate Payout
+                            Konfirmasi Tolak
                           </button>
-                        ) : null}
-                      </div>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                  </div>
+                )}
+
+                {/* Sub Orders */}
+                <div className="divide-y divide-outline">
+                  {order.subOrders.map((sub) => {
+                    const draft = trackingDrafts[sub.id] ?? {
+                      number: sub.trackingNumber || "",
+                      url: sub.trackingUrl || "",
+                    };
+                    return (
+                      <div
+                        key={sub.id}
+                        className="py-3 first:pt-0 last:pb-0 flex flex-col gap-2.5 text-xs"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-on-surface font-semibold">
+                              Seller {sub.sellerLabel} • {formatRupiah(sub.subtotal)}
+                            </span>
+                            <span className="text-on-surface-muted flex flex-wrap items-center gap-1.5">
+                              {sub.isSelfPickup && (
+                                <span className="px-1.5 py-0.5 rounded-sm bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-semibold uppercase">
+                                  Self-Pickup
+                                </span>
+                              )}
+                              <span>{sub.courier}</span>
+                              {sub.trackingNumber && (
+                                <span>
+                                  • Resi: <strong className="font-mono text-on-surface">{sub.trackingNumber}</strong>
+                                </span>
+                              )}
+                              {sub.trackingUrl && (
+                                <a
+                                  href={sub.trackingUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-secondary hover:underline inline-flex items-center gap-0.5"
+                                >
+                                  Track <ExternalLink className="w-3 h-3" />
+                                </a>
+                              )}
+                              <span>
+                                • Status:{" "}
+                                <strong className="uppercase text-on-surface">
+                                  {sub.fulfillmentStatus.replace(/_/g, " ")}
+                                </strong>
+                              </span>
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {sub.isSelfPickup && order.paymentStatus === "paid" && sub.fulfillmentStatus !== "completed" && (
+                              <Link
+                                href={`/admin/pickup?code=${encodeURIComponent(order.orderNumber)}`}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 hover:bg-emerald-600/30 font-semibold uppercase text-[10px]"
+                              >
+                                <ScanLine className="w-3 h-3" />
+                                Proses Pickup
+                              </Link>
+                            )}
+                            {sub.hasPayout ? (
+                              <span className="px-2 py-1 rounded-sm bg-success/15 border border-success/40 text-green-400 font-semibold uppercase text-[10px]">
+                                Payout Dibuat
+                              </span>
+                            ) : order.paymentStatus === "paid" ? (
+                              <button
+                                type="button"
+                                disabled={busyKey === `payout-${sub.id}`}
+                                onClick={() => handleGeneratePayout(order, sub)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-surface-deep border border-outline-strong hover:border-secondary text-on-surface font-semibold uppercase text-[10px] cursor-pointer disabled:opacity-60"
+                              >
+                                <Wallet className="w-3 h-3" />
+                                Generate Payout
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {/* Courier Tracking Input (only for non-self-pickup paid orders) */}
+                        {!sub.isSelfPickup &&
+                          order.paymentStatus === "paid" &&
+                          sub.fulfillmentStatus !== "completed" && (
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
+                              <input
+                                type="text"
+                                value={draft.number}
+                                onChange={(e) =>
+                                  setTrackingDrafts((prev) => ({
+                                    ...prev,
+                                    [sub.id]: { ...draft, number: e.target.value },
+                                  }))
+                                }
+                                placeholder="No. Resi kurir..."
+                                className="sm:col-span-4 rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-xs text-on-surface px-2.5 py-1.5 font-mono"
+                              />
+                              <input
+                                type="url"
+                                value={draft.url}
+                                onChange={(e) =>
+                                  setTrackingDrafts((prev) => ({
+                                    ...prev,
+                                    [sub.id]: { ...draft, url: e.target.value },
+                                  }))
+                                }
+                                placeholder="Link tracking kurir (opsional, https://...)"
+                                className="sm:col-span-5 rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-xs text-on-surface px-2.5 py-1.5"
+                              />
+                              <button
+                                type="button"
+                                disabled={busyKey === `ship-${sub.id}`}
+                                onClick={() => handleSaveTracking(order, sub)}
+                                className="sm:col-span-3 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded bg-secondary hover:bg-secondary/90 text-on-secondary font-semibold uppercase text-[10px] cursor-pointer disabled:opacity-60"
+                              >
+                                <Truck className="w-3 h-3" />
+                                {sub.trackingNumber ? "Update Resi" : "Kirim & Resi"}
+                              </button>
+                            </div>
+                          )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}

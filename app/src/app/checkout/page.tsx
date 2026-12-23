@@ -61,6 +61,16 @@ interface SellerRateInfo {
   options: ShippingOption[];
 }
 
+const SELF_PICKUP_OPTION: ShippingOption = {
+  id: "self-pickup-tw",
+  courier: "SELF_PICKUP",
+  service: "OFFICE_TW",
+  description: "Ambil langsung di Office / Basecamp Throttle Warriors",
+  etd: "Setelah disetujui admin",
+  cost: 0,
+  label: "Self-Pickup — Office / Basecamp TW",
+};
+
 const FALLBACK_COURIER_OPTIONS: ShippingOption[] = [
   {
     id: "fallback-jne-reg",
@@ -591,6 +601,10 @@ export default function CheckoutPage() {
                               <Loader2 className="w-3 h-3 animate-spin" />
                               Menghitung ongkir...
                             </span>
+                          ) : selectedCourier.id === SELF_PICKUP_OPTION.id ? (
+                            <span className="px-1.5 py-0.5 rounded-sm bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 font-semibold uppercase text-[10px]">
+                              Self-Pickup Gratis
+                            </span>
                           ) : rateInfo?.source === "rajaongkir" ? (
                             <span className="px-1.5 py-0.5 rounded-sm bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 font-semibold uppercase text-[10px]">
                               RajaOngkir Live
@@ -601,29 +615,49 @@ export default function CheckoutPage() {
                             </span>
                           )}
                         </div>
-                        <select
-                          aria-label={`Courier for ${group.seller}`}
-                          value={selectedCourier.id}
-                          onChange={(e) => {
-                            const found =
-                              options.find((o) => o.id === e.target.value) ??
-                              options[0];
-                            setSelectedCouriers((prev) => ({
-                              ...prev,
-                              [group.seller]: found,
-                            }));
-                          }}
-                          className="rounded bg-surface border border-outline text-sm pl-3 pr-8 py-2 text-on-surface focus:border-secondary focus:ring-0"
-                        >
-                          {options.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.label} — {formatRupiah(c.cost)}
-                            </option>
-                          ))}
-                        </select>
-                        {rateInfo?.source === "fallback" && rateInfo.note && (
-                          <p className="text-[11px] text-amber-400/90">{rateInfo.note}</p>
-                        )}
+                        {(() => {
+                          const isOfficialMerchGroup =
+                            group.items.length > 0 &&
+                            group.items.every((i) => i.listingType === "official_merch");
+                          const selectableOptions = isOfficialMerchGroup
+                            ? [SELF_PICKUP_OPTION, ...options]
+                            : options;
+                          return (
+                            <>
+                              <select
+                                aria-label={`Courier for ${group.seller}`}
+                                value={selectedCourier.id}
+                                onChange={(e) => {
+                                  const found =
+                                    selectableOptions.find((o) => o.id === e.target.value) ??
+                                    selectableOptions[0];
+                                  setSelectedCouriers((prev) => ({
+                                    ...prev,
+                                    [group.seller]: found,
+                                  }));
+                                }}
+                                className="rounded bg-surface border border-outline text-sm pl-3 pr-8 py-2 text-on-surface focus:border-secondary focus:ring-0"
+                              >
+                                {selectableOptions.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.label} — {c.cost === 0 ? "Gratis" : formatRupiah(c.cost)}
+                                  </option>
+                                ))}
+                              </select>
+                              {isOfficialMerchGroup &&
+                                selectedCourier.id === SELF_PICKUP_OPTION.id && (
+                                  <p className="text-[11px] text-emerald-400">
+                                    Ambil langsung di Office / Basecamp TW menggunakan QR Code referensi pada halaman Order Receipt setelah pembayaran divalidasi admin.
+                                  </p>
+                                )}
+                            </>
+                          );
+                        })()}
+                        {selectedCourier.id !== SELF_PICKUP_OPTION.id &&
+                          rateInfo?.source === "fallback" &&
+                          rateInfo.note && (
+                            <p className="text-[11px] text-amber-400/90">{rateInfo.note}</p>
+                          )}
                       </div>
                     </div>
                   );
@@ -698,7 +732,7 @@ export default function CheckoutPage() {
                             }
                             className="text-primary focus:ring-0 bg-surface border-outline"
                           />
-                          <span>Basecamp Pickup (Free)</span>
+                          <span>Self-Pickup — Office / Basecamp TW (Gratis)</span>
                         </label>
                         <label className="inline-flex items-center gap-2 cursor-pointer">
                           <input

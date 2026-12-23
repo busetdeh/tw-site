@@ -608,6 +608,7 @@ export default function ShopPage() {
                               quantity: 1,
                               image: item.image,
                               variant: item.variants?.[0] ?? item.condition,
+                              listingType: item.listingType,
                             })
                           }
                           className="relative z-20 px-2 sm:px-3 py-1 rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-sm uppercase transition-colors cursor-pointer"

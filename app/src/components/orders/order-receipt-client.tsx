@@ -10,9 +10,11 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ExternalLink,
   Loader2,
   Package,
   Truck,
+  XCircle,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "@/components/auth/auth-context";
@@ -67,6 +69,15 @@ interface LiveReceiptData {
   paymentStatus: string;
   paymentMethod: string;
   paymentRef: string | null;
+  rejectionReason: string | null;
+  shipments: {
+    id: string;
+    courier: string;
+    isSelfPickup: boolean;
+    fulfillmentStatus: string;
+    trackingNumber: string | null;
+    trackingUrl: string | null;
+  }[];
   subtotal: number;
   shippingTotal: number;
   depositTotal: number;
@@ -299,6 +310,15 @@ export function OrderReceiptClient({
           paymentStatus: order.payment_status,
           paymentMethod: order.payment_method || paymentMethod || "qris",
           paymentRef: order.payment_ref || null,
+          rejectionReason: order.rejection_reason || null,
+          shipments: subOrders.map((s) => ({
+            id: s.id,
+            courier: s.courier || "Courier",
+            isSelfPickup: /self[- ]?pickup|pickup at tw/i.test(s.courier || ""),
+            fulfillmentStatus: s.fulfillment_status,
+            trackingNumber: s.tracking_number,
+            trackingUrl: s.tracking_url || null,
+          })),
           subtotal: order.subtotal,
           shippingTotal: order.shipping_total,
           depositTotal: order.deposit_total,
@@ -426,6 +446,157 @@ export function OrderReceiptClient({
           </div>
         </div>
       </div>
+
+      {/* Rejection Banner */}
+      {liveData?.paymentStatus === "failed" && (
+        <section className="rounded-lg bg-primary/15 border border-primary/50 p-5 flex items-start gap-3">
+          <XCircle className="w-6 h-6 text-primary shrink-0 mt-0.5" />
+          <div className="flex flex-col gap-1">
+            <h2 className="font-headline text-headline-sm text-on-surface">
+              Pembayaran Ditolak oleh Admin
+            </h2>
+            <p className="text-sm text-on-surface-muted">
+              {liveData.rejectionReason ||
+                "Bukti transaksi tidak valid atau nominal tidak sesuai. Silakan hubungi admin Throttle Warriors untuk bantuan."}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Track Order Stepper */}
+      {liveData && (() => {
+        const allSelfPickup =
+          liveData.shipments.length > 0 &&
+          liveData.shipments.every((s) => s.isSelfPickup);
+        const statuses = liveData.shipments.map((s) => s.fulfillmentStatus);
+        const isRejected =
+          liveData.paymentStatus === "failed" ||
+          liveData.paymentStatus === "expired";
+        const isPaid = liveData.paymentStatus === "paid";
+        const isShipped = statuses.some(
+          (st) => st === "shipped" || st === "delivered" || st === "completed"
+        );
+        const isCompleted =
+          statuses.length > 0 && statuses.every((st) => st === "completed");
+
+        const activeStep = isRejected
+          ? 1
+          : !isPaid
+            ? 1
+            : isCompleted
+              ? 4
+              : isShipped
+                ? 3
+                : 2;
+
+        const steps = [
+          { label: "Transaksi Dibuat", desc: liveData.createdAt },
+          {
+            label: isRejected
+              ? "Pembayaran Ditolak"
+              : isPaid
+                ? "Pembayaran Disetujui"
+                : "Menunggu Validasi Admin",
+            desc: isRejected
+              ? "Ditolak"
+              : isPaid
+                ? "Terverifikasi Lunas"
+                : proofImageUrl
+                  ? "Bukti terunggah"
+                  : "Menunggu bukti",
+          },
+          {
+            label: "Diproses",
+            desc: allSelfPickup ? "Disiapkan di Office TW" : "Pengemasan pesanan",
+          },
+          {
+            label: allSelfPickup ? "Siap Diambil (Self-Pickup)" : "Dikirim ke Pembeli",
+            desc: allSelfPickup
+              ? "Tunjukkan QR Code"
+              : liveData.shipments.find((s) => s.trackingNumber)?.trackingNumber ||
+                "Menunggu resi kurir",
+          },
+          {
+            label: "Selesai",
+            desc: allSelfPickup ? "Sudah diambil" : "Pesanan diterima",
+          },
+        ];
+
+        return (
+          <section className="rounded-lg bg-surface-container border border-outline p-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-headline text-headline-sm uppercase text-on-surface flex items-center gap-2">
+                <Truck className="w-4 h-4 text-primary" />
+                Track Order
+              </h2>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                {allSelfPickup ? "Metode Self-Pickup" : "Pengiriman Kurir"}
+              </span>
+            </div>
+
+            <ol className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+              {steps.map((step, idx) => {
+                const done = !isRejected && idx < activeStep;
+                const current = idx === activeStep;
+                const errorStep = isRejected && idx === 1;
+                return (
+                  <li
+                    key={step.label}
+                    className={cn(
+                      "rounded-md p-3 border flex flex-col gap-1 text-xs",
+                      errorStep
+                        ? "bg-primary/15 border-primary/60 text-primary"
+                        : current
+                          ? "bg-emerald-500/10 border-emerald-500/50 text-on-surface"
+                          : done
+                            ? "bg-surface-deep border-emerald-500/30 text-on-surface"
+                            : "bg-surface-deep border-outline text-on-surface-muted"
+                    )}
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
+                      Step {idx + 1}
+                    </span>
+                    <span className="font-semibold leading-snug">{step.label}</span>
+                    <span className="text-[11px] opacity-80 truncate">{step.desc}</span>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {/* Courier tracking details if any */}
+            {liveData.shipments.some((s) => s.trackingNumber || s.trackingUrl) && (
+              <div className="border-t border-outline pt-3 flex flex-col gap-2">
+                {liveData.shipments
+                  .filter((s) => s.trackingNumber || s.trackingUrl)
+                  .map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs bg-surface-deep border border-outline rounded px-3 py-2"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-on-surface-muted">{s.courier}:</span>
+                        <span className="font-mono font-semibold text-on-surface">
+                          {s.trackingNumber || "Resi tersedia"}
+                        </span>
+                      </div>
+                      {s.trackingUrl && (
+                        <a
+                          href={s.trackingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-secondary text-on-secondary font-semibold uppercase text-[10px]"
+                        >
+                          Lacak Paket Kurir
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Confirmation Banner & Proof of Transaction */}
       {showSubmittedNotice && (
