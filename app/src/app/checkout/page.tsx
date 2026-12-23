@@ -8,8 +8,10 @@ import {
   ArrowLeft,
   Loader2,
   Lock,
+  MapPin,
   Minus,
   Plus,
+  Search,
   ShieldCheck,
   ShoppingBag,
   Trash2,
@@ -20,10 +22,54 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { formatRupiah } from "@/lib/utils";
 
-const COURIER_OPTIONS = [
-  { label: "JNE Reguler (2–3 days)", value: 18000 },
-  { label: "SiCepat BEST (1 day)", value: 28000 },
-  { label: "Instant Courier", value: 45000 },
+interface DestinationSuggestion {
+  id: number | string;
+  label?: string;
+  province_name?: string;
+  city_name?: string;
+  district_name?: string;
+  subdistrict_name?: string;
+  zip_code?: string;
+}
+
+interface ShippingOption {
+  id: string;
+  courier: string;
+  service: string;
+  description: string;
+  etd: string;
+  cost: number;
+  label: string;
+}
+
+interface SellerRateInfo {
+  originId: string | null;
+  originLabel: string;
+  weightGrams: number;
+  source: "rajaongkir" | "fallback";
+  note?: string;
+  options: ShippingOption[];
+}
+
+const FALLBACK_COURIER_OPTIONS: ShippingOption[] = [
+  {
+    id: "fallback-jne-reg",
+    courier: "JNE",
+    service: "REG",
+    description: "Layanan Reguler",
+    etd: "2-3 hari",
+    cost: 18000,
+    label: "JNE REG (2-3 hari)",
+  },
+  {
+    id: "fallback-sicepat-best",
+    courier: "SICEPAT",
+    service: "BEST",
+    description: "Besok Sampai Tujuan",
+    etd: "1 hari",
+    cost: 28000,
+    label: "SICEPAT BEST (1 hari)",
+  },
 ];
 
 export default function CheckoutPage() {
@@ -38,9 +84,17 @@ export default function CheckoutPage() {
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [postalCode, setPostalCode] = useState("");
+  const [destinationId, setDestinationId] = useState("");
+  const [destQuery, setDestQuery] = useState("");
+  const [destResults, setDestResults] = useState<DestinationSuggestion[]>([]);
+  const [searchingDest, setSearchingDest] = useState(false);
 
-  // Per-seller courier cost map and per-rental handover cost map
-  const [sellerCouriers, setSellerCouriers] = useState<Record<string, number>>({});
+  // Live RajaOngkir rates per seller
+  const [ratesBySeller, setRatesBySeller] = useState<Record<string, SellerRateInfo>>({});
+  const [loadingRates, setLoadingRates] = useState(false);
+
+  // Per-seller selected courier option map and per-rental handover cost map
+  const [selectedCouriers, setSelectedCouriers] = useState<Record<string, ShippingOption>>({});
   const [rentalHandovers, setRentalHandovers] = useState<Record<string, number>>({});
   const [paymentMethod, setPaymentMethod] = useState<"qris" | "va" | "ewallet">("qris");
   const [submitting, setSubmitting] = useState(false);
@@ -51,11 +105,40 @@ export default function CheckoutPage() {
       setFullName((prev) => prev || profile.full_name || "");
       setWhatsapp((prev) => prev || profile.whatsapp || "");
       setCity((prev) => prev || profile.city_name || "");
+      if (profile.rajaongkir_destination_id) {
+        setDestinationId((prev) => prev || profile.rajaongkir_destination_id || "");
+      }
     }
     if (user?.email) {
       setEmail((prev) => prev || user.email || "");
     }
   }, [user, profile]);
+
+  // Debounced RajaOngkir destination search
+  useEffect(() => {
+    const q = destQuery.trim();
+    if (q.length < 3) {
+      setDestResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSearchingDest(true);
+      try {
+        const res = await fetch(
+          `/api/shipping/destinations?search=${encodeURIComponent(q)}`
+        );
+        const json = (await res.json().catch(() => null)) as {
+          data?: DestinationSuggestion[];
+        } | null;
+        if (res.ok && Array.isArray(json?.data)) {
+          setDestResults(json.data);
+        }
+      } finally {
+        setSearchingDest(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [destQuery]);
 
   // Split regular items (grouped by seller) and rental items
   const { sellerGroups, rentalItems } = useMemo(() => {
@@ -110,17 +193,74 @@ export default function CheckoutPage() {
     [rentalItems]
   );
 
+  // Fetch live RajaOngkir shipping costs whenever destination or seller groups change
+  useEffect(() => {
+    if (sellerGroups.length === 0) return;
+
+    let cancelled = false;
+    const loadRates = async () => {
+      setLoadingRates(true);
+      try {
+        const res = await fetch("/api/shipping/cost", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            destinationId,
+            sellerGroups: sellerGroups.map((g) => ({
+              sellerKey: g.seller,
+              items: g.items.map((i) => ({
+                slug: i.slug,
+                id: i.id,
+                quantity: i.quantity,
+              })),
+            })),
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ratesBySeller?: Record<string, SellerRateInfo>;
+        } | null;
+        if (!cancelled && res.ok && json?.ratesBySeller) {
+          setRatesBySeller(json.ratesBySeller);
+          setSelectedCouriers((prev) => {
+            const next = { ...prev };
+            for (const g of sellerGroups) {
+              const info = json.ratesBySeller?.[g.seller];
+              const options = info?.options?.length
+                ? info.options
+                : FALLBACK_COURIER_OPTIONS;
+              const existing = next[g.seller];
+              if (!existing || !options.some((o) => o.id === existing.id)) {
+                next[g.seller] = options[0];
+              }
+            }
+            return next;
+          });
+        }
+      } finally {
+        if (!cancelled) setLoadingRates(false);
+      }
+    };
+
+    loadRates();
+    return () => {
+      cancelled = true;
+    };
+  }, [destinationId, sellerGroups]);
+
   const shippingTotal = useMemo(() => {
-    const regularShipping = sellerGroups.reduce(
-      (sum, g) => sum + (sellerCouriers[g.seller] ?? COURIER_OPTIONS[0].value),
-      0
-    );
+    const regularShipping = sellerGroups.reduce((sum, g) => {
+      const chosen =
+        selectedCouriers[g.seller] ??
+        ratesBySeller[g.seller]?.options?.[0] ??
+        FALLBACK_COURIER_OPTIONS[0];
+      return sum + chosen.cost;
+    }, 0);
     const rentalShipping = rentalItems.reduce(
       (sum, i) => sum + (rentalHandovers[i.id] ?? 0),
       0
     );
     return regularShipping + rentalShipping;
-  }, [sellerGroups, sellerCouriers, rentalItems, rentalHandovers]);
+  }, [sellerGroups, selectedCouriers, ratesBySeller, rentalItems, rentalHandovers]);
 
   const grandTotal = itemsSubtotal + rentalSubtotal + shippingTotal + mandatoryDeposit;
 
@@ -214,9 +354,79 @@ export default function CheckoutPage() {
 
               {/* Address */}
               <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
-                  2. Shipping Address (RajaOngkir)
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
+                    2. Shipping Address (RajaOngkir)
+                  </h2>
+                  {destinationId ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-semibold uppercase text-emerald-400">
+                      <MapPin className="w-3 h-3" />
+                      ID Destinasi: {destinationId}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-amber-400">
+                      Pilih kecamatan tujuan untuk tarif live
+                    </span>
+                  )}
+                </div>
+
+                {/* Live RajaOngkir Destination Search */}
+                <div className="relative flex flex-col gap-1">
+                  <label
+                    htmlFor="ro-search"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Cari Kecamatan / Kota Tujuan (RajaOngkir)
+                  </label>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="ro-search"
+                      type="text"
+                      value={destQuery}
+                      onChange={(e) => setDestQuery(e.target.value)}
+                      placeholder="Ketik min. 3 huruf, cth: Tebet, Bandung, Surabaya..."
+                      className="w-full rounded bg-surface border border-outline text-sm pl-9 pr-9 py-2.5 text-on-surface focus:border-secondary focus:ring-0"
+                    />
+                    {searchingDest && (
+                      <Loader2 className="w-4 h-4 animate-spin text-on-surface-muted absolute right-3 top-1/2 -translate-y-1/2" />
+                    )}
+                  </div>
+
+                  {destResults.length > 0 && (
+                    <div className="mt-1 max-h-56 overflow-y-auto rounded bg-surface-deep border border-outline-strong divide-y divide-outline z-20">
+                      {destResults.map((d) => {
+                        const label =
+                          d.label ||
+                          [d.subdistrict_name, d.district_name, d.city_name, d.province_name]
+                            .filter(Boolean)
+                            .join(", ");
+                        return (
+                          <button
+                            key={String(d.id)}
+                            type="button"
+                            onClick={() => {
+                              setDestinationId(String(d.id));
+                              setCity(label);
+                              if (d.zip_code) setPostalCode(d.zip_code);
+                              setDestQuery("");
+                              setDestResults([]);
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs text-on-surface hover:bg-surface-container cursor-pointer flex items-center justify-between gap-2"
+                          >
+                            <span className="truncate">{label}</span>
+                            {d.zip_code && (
+                              <span className="text-on-surface-muted tabular-nums shrink-0">
+                                {d.zip_code}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
                 <input
                   type="text"
                   placeholder="Street address, unit, landmark"
@@ -250,8 +460,12 @@ export default function CheckoutPage() {
 
                 {sellerGroups.map((group, idx) => {
                   const totalQty = group.items.reduce((s, i) => s + i.quantity, 0);
+                  const rateInfo = ratesBySeller[group.seller];
+                  const options = rateInfo?.options?.length
+                    ? rateInfo.options
+                    : FALLBACK_COURIER_OPTIONS;
                   const selectedCourier =
-                    sellerCouriers[group.seller] ?? COURIER_OPTIONS[0].value;
+                    selectedCouriers[group.seller] ?? options[0];
 
                   return (
                     <div
@@ -333,23 +547,50 @@ export default function CheckoutPage() {
                         ))}
                       </div>
 
-                      <select
-                        aria-label={`Courier for ${group.seller}`}
-                        value={selectedCourier}
-                        onChange={(e) =>
-                          setSellerCouriers((prev) => ({
-                            ...prev,
-                            [group.seller]: Number(e.target.value),
-                          }))
-                        }
-                        className="rounded bg-surface border border-outline text-sm px-3 py-2 text-on-surface focus:border-secondary focus:ring-0"
-                      >
-                        {COURIER_OPTIONS.map((c) => (
-                          <option key={c.label} value={c.value}>
-                            {c.label} — {formatRupiah(c.value)}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="text-on-surface-muted uppercase tracking-wider font-semibold">
+                            Pilih Kurir {rateInfo ? `• ${rateInfo.weightGrams}g dari ${rateInfo.originLabel}` : ""}
+                          </span>
+                          {loadingRates ? (
+                            <span className="inline-flex items-center gap-1 text-on-surface-muted">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              Menghitung ongkir...
+                            </span>
+                          ) : rateInfo?.source === "rajaongkir" ? (
+                            <span className="px-1.5 py-0.5 rounded-sm bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 font-semibold uppercase text-[10px]">
+                              RajaOngkir Live
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded-sm bg-amber-500/15 border border-amber-500/40 text-amber-400 font-semibold uppercase text-[10px]">
+                              Estimasi
+                            </span>
+                          )}
+                        </div>
+                        <select
+                          aria-label={`Courier for ${group.seller}`}
+                          value={selectedCourier.id}
+                          onChange={(e) => {
+                            const found =
+                              options.find((o) => o.id === e.target.value) ??
+                              options[0];
+                            setSelectedCouriers((prev) => ({
+                              ...prev,
+                              [group.seller]: found,
+                            }));
+                          }}
+                          className="rounded bg-surface border border-outline text-sm pl-3 pr-8 py-2 text-on-surface focus:border-secondary focus:ring-0"
+                        >
+                          {options.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label} — {formatRupiah(c.cost)}
+                            </option>
+                          ))}
+                        </select>
+                        {rateInfo?.source === "fallback" && rateInfo.note && (
+                          <p className="text-[11px] text-amber-400/90">{rateInfo.note}</p>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -551,12 +792,13 @@ export default function CheckoutPage() {
                   try {
                     const courierPayload: Record<string, { label: string; cost: number }> = {};
                     for (const group of sellerGroups) {
-                      const cost = sellerCouriers[group.seller] ?? COURIER_OPTIONS[0].value;
-                      const match =
-                        COURIER_OPTIONS.find((c) => c.value === cost) ?? COURIER_OPTIONS[0];
+                      const chosen =
+                        selectedCouriers[group.seller] ??
+                        ratesBySeller[group.seller]?.options?.[0] ??
+                        FALLBACK_COURIER_OPTIONS[0];
                       courierPayload[group.seller] = {
-                        label: match.label,
-                        cost: match.value,
+                        label: chosen.label,
+                        cost: chosen.cost,
                       };
                     }
 
@@ -572,6 +814,7 @@ export default function CheckoutPage() {
                         address,
                         city,
                         postalCode,
+                        destinationId,
                         sellerCouriers: courierPayload,
                         rentalHandovers,
                       }),

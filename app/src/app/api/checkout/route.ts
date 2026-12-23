@@ -99,6 +99,9 @@ export async function POST(request: Request) {
       address: String(body.address || "").trim(),
       city: String(body.city || "").trim(),
       postal_code: String(body.postalCode || "").trim(),
+      rajaongkir_destination_id: body.destinationId
+        ? String(body.destinationId).trim()
+        : null,
     };
 
     const sellerCouriers: Record<string, { label?: string; cost?: number }> =
