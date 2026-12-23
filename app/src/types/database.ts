@@ -37,6 +37,9 @@ export interface Profile {
   whatsapp: string | null;
   city_id: string | null;
   city_name: string | null;
+  street_address: string | null;
+  kelurahan: string | null;
+  kecamatan: string | null;
   specialty: string | null;
   role: UserRole;
   is_seller_verified: boolean;

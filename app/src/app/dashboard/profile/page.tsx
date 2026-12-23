@@ -101,12 +101,18 @@ export default function MemberProfileSettingsPage() {
   const [callsign, setCallsign] = useState("@VortexFPV");
   const [fullName, setFullName] = useState("Raka Pratama");
   const [city, setCity] = useState("Jakarta Selatan");
+  const [streetAddress, setStreetAddress] = useState("");
+  const [kelurahan, setKelurahan] = useState("");
+  const [kecamatan, setKecamatan] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [social, setSocial] = useState("instagram.com/vortexfpv.id");
   const [bio, setBio] = useState(
     "5-inch Bando Freestyle & Spec Class Racer. Terbang di PIK 2 dan TW Basecamp Jaksel."
   );
   const [avatarUrl, setAvatarUrl] = useState("/images/profile/image_1.png");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
 
   // Payout accounts state
   const [payouts, setPayouts] = useState<PayoutBankAccount[]>(DEMO_PAYOUTS);
@@ -139,6 +145,9 @@ export default function MemberProfileSettingsPage() {
     setCallsign(`@${profile.callsign}`);
     setFullName(profile.full_name || "");
     setCity(profile.city_name || "Jakarta Selatan");
+    setStreetAddress(profile.street_address || "");
+    setKelurahan(profile.kelurahan || "");
+    setKecamatan(profile.kecamatan || "");
     setWhatsapp(profile.whatsapp || "");
     setSocial(profile.socials?.instagram || "");
     setBio(profile.bio || "");
@@ -215,6 +224,9 @@ export default function MemberProfileSettingsPage() {
           callsign: cleanCallsign,
           full_name: fullName.trim(),
           city_name: city,
+          street_address: streetAddress.trim() || null,
+          kelurahan: kelurahan.trim() || null,
+          kecamatan: kecamatan.trim() || null,
           whatsapp: whatsapp.trim() || null,
           bio: bio.trim() || null,
           socials: { ...(profile?.socials ?? {}), instagram: social.trim() },
@@ -228,6 +240,37 @@ export default function MemberProfileSettingsPage() {
       setErrorMsg(err instanceof Error ? err.message : "Gagal menyimpan profil.");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !isSupabaseConfigured()) {
+      setErrorMsg("Silakan login untuk mengubah password.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setErrorMsg("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setErrorMsg("Konfirmasi password tidak sama.");
+      return;
+    }
+
+    setSavingPassword(true);
+    setErrorMsg(null);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword("");
+      setConfirmPassword("");
+      showToast("Password berhasil diperbarui");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal memperbarui password.");
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -721,6 +764,57 @@ export default function MemberProfileSettingsPage() {
 
                 <div className="md:col-span-2 flex flex-col gap-1">
                   <label
+                    htmlFor="prof-street-address"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Nama Jalan / Alamat Lengkap
+                  </label>
+                  <input
+                    id="prof-street-address"
+                    type="text"
+                    value={streetAddress}
+                    onChange={(e) => setStreetAddress(e.target.value)}
+                    placeholder="Nama jalan, nomor rumah, RT/RW"
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="prof-kelurahan"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Kelurahan / Desa
+                  </label>
+                  <input
+                    id="prof-kelurahan"
+                    type="text"
+                    value={kelurahan}
+                    onChange={(e) => setKelurahan(e.target.value)}
+                    placeholder="Nama kelurahan atau desa"
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="prof-kecamatan"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Kecamatan
+                  </label>
+                  <input
+                    id="prof-kecamatan"
+                    type="text"
+                    value={kecamatan}
+                    onChange={(e) => setKecamatan(e.target.value)}
+                    placeholder="Nama kecamatan"
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                </div>
+
+                <div className="md:col-span-2 flex flex-col gap-1">
+                  <label
                     htmlFor="prof-wa"
                     className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
                   >
@@ -765,7 +859,72 @@ export default function MemberProfileSettingsPage() {
               </form>
             </section>
 
-            {/* 2. Rekening Payout */}
+            {/* 2. Update Password */}
+            <section
+              aria-label="Update Password"
+              className="bg-surface-container border border-outline rounded-lg p-6 lg:p-8 flex flex-col gap-6"
+            >
+              <div className="border-b border-outline pb-4">
+                <h2 className="font-headline text-headline-md uppercase text-on-surface">
+                  UPDATE PASSWORD
+                </h2>
+                <p className="font-body text-body-sm text-on-surface-muted">
+                  Gunakan minimal 8 karakter untuk menjaga keamanan akun pilot.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleUpdatePassword}
+                className="grid grid-cols-1 md:grid-cols-2 gap-4"
+              >
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="new-password"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Password Baru
+                  </label>
+                  <input
+                    id="new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                    placeholder="Minimal 8 karakter"
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="confirm-password"
+                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+                  >
+                    Konfirmasi Password
+                  </label>
+                  <input
+                    id="confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                    placeholder="Ulangi password baru"
+                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
+                  />
+                </div>
+                <div className="md:col-span-2 flex justify-end pt-1">
+                  <button
+                    type="submit"
+                    disabled={savingPassword}
+                    className="inline-flex items-center gap-2 px-6 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    {savingPassword && <Loader2 className="w-4 h-4 animate-spin" />}
+                    Update Password
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            {/* 3. Rekening Payout */}
             <section
               aria-label="Rekening Payout"
               className="bg-surface-container border border-outline rounded-lg p-6 lg:p-8 flex flex-col gap-6"

@@ -34,7 +34,12 @@ set role = 'admin', is_seller_verified = true
 where callsign = 'callsign_kamu';
 ```
 
-## 5. Setup Cloudflare R2 untuk Gambar
+## 5. Alamat Profil & Password
+Untuk menambahkan alamat lengkap pilot, jalankan migration [20261223_profile_address.sql](./migrations/20261223_profile_address.sql) di SQL Editor. Migration ini menambahkan kolom `street_address`, `kelurahan`, dan `kecamatan` pada `profiles`.
+
+Setelah migration dijalankan, halaman `/dashboard/profile` menyediakan form alamat lengkap dan **Update Password** melalui Supabase Auth.
+
+## 6. Setup Cloudflare R2 untuk Gambar
 Semua gambar dinamis aplikasi diunggah ke Cloudflare R2 melalui endpoint server `/api/upload`. Supabase Storage tidak dipakai sebagai fallback.
 
 1. Buat **R2 API Token** di Cloudflare Dashboard dengan izin object read/write untuk bucket yang digunakan.
@@ -50,6 +55,6 @@ Semua gambar dinamis aplikasi diunggah ke Cloudflare R2 melalui endpoint server 
 
 Gunakan helper `uploadUserImage()` di `src/lib/supabase/storage.ts`. Gambar otomatis dikompres ke **WebP** (maks. `1280px`) di browser sebelum dikirim ke R2. Jika konfigurasi R2 belum lengkap, upload akan gagal dengan pesan yang jelas dan tidak menyimpan gambar ke Supabase Storage.
 
-## 6. News & Events Blog
+## 7. News & Events Blog
 
 Halaman blog tersedia di `/news` dan membaca artikel published dari tabel `news_posts`. Jika project Supabase belum memiliki tabel ini, jalankan migration [20261222_news_posts.sql](./migrations/20261222_news_posts.sql) melalui SQL Editor.
