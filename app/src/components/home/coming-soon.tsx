@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Lock, ShieldCheck } from "lucide-react";
+import { Lock } from "lucide-react";
 
 interface ComingSoonProps {
   shortDescription?: string | null;
@@ -118,32 +118,23 @@ export function ComingSoonPage({
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 pt-2">
-                <Link
-                  href="/login?next=/"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider transition-colors"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  Admin Login
-                </Link>
-                {socials.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    {socials.map((s) => (
-                      <a
-                        key={s.label}
-                        href={s.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={s.label}
-                        title={s.label}
-                        className="inline-flex items-center justify-center w-10 h-10 rounded bg-surface-container border border-outline hover:border-primary text-on-surface-muted hover:text-on-surface transition-colors"
-                      >
-                        {SOCIAL_ICONS[s.label]}
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {socials.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  {socials.map((s) => (
+                    <a
+                      key={s.label}
+                      href={s.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={s.label}
+                      title={s.label}
+                      className="inline-flex items-center justify-center w-10 h-10 rounded bg-surface-container border border-outline hover:border-primary text-on-surface-muted hover:text-on-surface transition-colors"
+                    >
+                      {SOCIAL_ICONS[s.label]}
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Right Visual Card */}
