@@ -4,14 +4,19 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Loader2,
+  MapPin,
+  Package,
   RefreshCw,
   ScanLine,
   Search,
   Truck,
   Wallet,
+  X,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
@@ -21,13 +26,16 @@ import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
-import type { Order, PlatformSettings, SubOrder } from "@/types/database";
+import type { Order, OrderItem, PlatformSettings, Product, SubOrder } from "@/types/database";
 
 interface AdminOrderView {
   id: string;
   orderNumber: string;
   buyerName: string;
   buyerCity: string;
+  buyerAddress: string;
+  buyerPostalCode: string;
+  buyerEmail: string;
   buyerWhatsapp: string;
   paymentMethod: string;
   paymentStatus: Order["payment_status"];
@@ -89,6 +97,69 @@ export default function AdminOrdersPage() {
   const [trackingDrafts, setTrackingDrafts] = useState<
     Record<string, { number: string; url: string }>
   >({});
+  const [quickOrder, setQuickOrder] = useState<AdminOrderView | null>(null);
+  const [quickItems, setQuickItems] = useState<
+    {
+      id: string;
+      name: string;
+      image: string;
+      qty: number;
+      unitPrice: number;
+      notes: string | null;
+      courier: string;
+      isSelfPickup: boolean;
+    }[]
+  >([]);
+  const [quickLoading, setQuickLoading] = useState(false);
+  const [copiedAddr, setCopiedAddr] = useState(false);
+
+  const openQuickView = async (order: AdminOrderView) => {
+    setQuickOrder(order);
+    setQuickItems([]);
+    setCopiedAddr(false);
+    const subIds = order.subOrders.map((s) => s.id);
+    if (!isSupabaseConfigured() || subIds.length === 0) return;
+
+    setQuickLoading(true);
+    try {
+      const supabase = createClient();
+      const { data: itemRows } = await supabase
+        .from("order_items")
+        .select("*")
+        .in("sub_order_id", subIds);
+      const items = (itemRows ?? []) as OrderItem[];
+      const prodIds = Array.from(new Set(items.map((i) => i.product_id)));
+      const prodMap = new Map<string, Product>();
+      if (prodIds.length > 0) {
+        const { data: prods } = await supabase
+          .from("products")
+          .select("*")
+          .in("id", prodIds);
+        for (const p of (prods ?? []) as Product[]) {
+          prodMap.set(p.id, p);
+        }
+      }
+      const subMap = new Map(order.subOrders.map((s) => [s.id, s]));
+      setQuickItems(
+        items.map((i) => {
+          const prod = prodMap.get(i.product_id);
+          const sub = subMap.get(i.sub_order_id);
+          return {
+            id: i.id,
+            name: prod?.name || "Produk",
+            image: prod?.images?.[0] || "/images/orders/image_1.png",
+            qty: i.quantity,
+            unitPrice: i.unit_price,
+            notes: i.custom_notes,
+            courier: sub?.courier || "Courier",
+            isSelfPickup: Boolean(sub?.isSelfPickup),
+          };
+        })
+      );
+    } finally {
+      setQuickLoading(false);
+    }
+  };
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -150,6 +221,9 @@ export default function AdminOrdersPage() {
             orderNumber: o.order_number,
             buyerName: addr.full_name || "Buyer",
             buyerCity: addr.city || "Indonesia",
+            buyerAddress: addr.address || "—",
+            buyerPostalCode: addr.postal_code || "",
+            buyerEmail: addr.email || "",
             buyerWhatsapp: addr.whatsapp || "—",
             paymentMethod: (o.payment_method || "qris").toUpperCase(),
             paymentStatus: o.payment_status,
@@ -482,12 +556,14 @@ export default function AdminOrdersPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline pb-3">
                   <div className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={`/orders/status/${encodeURIComponent(order.orderNumber)}`}
-                        className="font-mono text-sm font-bold text-on-surface hover:text-primary"
+                      <button
+                        type="button"
+                        onClick={() => openQuickView(order)}
+                        className="font-mono text-sm font-bold text-on-surface hover:text-primary underline-offset-4 hover:underline cursor-pointer"
+                        title="Lihat ringkasan produk & alamat penerima"
                       >
                         #{order.orderNumber}
-                      </Link>
+                      </button>
                       <span
                         className={cn(
                           "px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase",
@@ -734,6 +810,187 @@ export default function AdminOrdersPage() {
           </div>
         )}
       </AdminShell>
+
+      {/* Compact Order Quick-View Modal */}
+      {quickOrder && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="quick-order-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setQuickOrder(null);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-lg bg-surface-container border border-outline-strong shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-outline">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <h2
+                  id="quick-order-title"
+                  className="font-mono text-base font-bold text-on-surface"
+                >
+                  #{quickOrder.orderNumber}
+                </h2>
+                <span
+                  className={cn(
+                    "px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase",
+                    quickOrder.paymentStatus === "paid" && "bg-emerald-500/20 text-emerald-300",
+                    quickOrder.paymentStatus === "pending" && "bg-amber-500/20 text-amber-300",
+                    (quickOrder.paymentStatus === "expired" ||
+                      quickOrder.paymentStatus === "failed") &&
+                      "bg-primary/20 text-primary"
+                  )}
+                >
+                  {quickOrder.paymentStatus}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickOrder(null)}
+                aria-label="Tutup detail order"
+                className="p-1.5 rounded border border-outline hover:border-outline-strong text-on-surface-muted hover:text-on-surface cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 flex flex-col gap-5 overflow-y-auto">
+              {/* Recipient & Address */}
+              <div className="rounded-md bg-surface-deep border border-outline p-4 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                    <MapPin className="w-3.5 h-3.5" />
+                    Penerima &amp; Alamat Lengkap
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const label = [
+                        `Penerima: ${quickOrder.buyerName}`,
+                        `Telp/WA: ${quickOrder.buyerWhatsapp}`,
+                        `Alamat: ${quickOrder.buyerAddress}`,
+                        `${quickOrder.buyerCity}${quickOrder.buyerPostalCode ? ` ${quickOrder.buyerPostalCode}` : ""}`,
+                      ].join("\n");
+                      navigator.clipboard?.writeText(label).catch(() => {});
+                      setCopiedAddr(true);
+                      setTimeout(() => setCopiedAddr(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-outline-strong hover:border-secondary text-[10px] font-semibold uppercase text-on-surface cursor-pointer"
+                  >
+                    {copiedAddr ? (
+                      <Check className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    {copiedAddr ? "Copied" : "Copy Alamat"}
+                  </button>
+                </div>
+                <div className="text-sm font-semibold text-on-surface">
+                  {quickOrder.buyerName}
+                </div>
+                <div className="text-xs text-on-surface-muted tabular-nums flex flex-wrap items-center gap-2">
+                  <span>{quickOrder.buyerWhatsapp}</span>
+                  {quickOrder.buyerWhatsapp && quickOrder.buyerWhatsapp !== "—" && (
+                    <a
+                      href={`https://wa.me/${quickOrder.buyerWhatsapp.replace(/\D/g, "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-emerald-400 hover:underline font-semibold"
+                    >
+                      Chat WA →
+                    </a>
+                  )}
+                  {quickOrder.buyerEmail && <span>• {quickOrder.buyerEmail}</span>}
+                </div>
+                <p className="text-xs text-on-surface leading-5">
+                  {quickOrder.buyerAddress}
+                  <br />
+                  {quickOrder.buyerCity}
+                  {quickOrder.buyerPostalCode ? ` • ${quickOrder.buyerPostalCode}` : ""}
+                </p>
+              </div>
+
+              {/* Purchased Products */}
+              <div className="flex flex-col gap-2.5">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                  <Package className="w-3.5 h-3.5 text-primary" />
+                  Produk Dibeli ({quickItems.length})
+                </span>
+                {quickLoading ? (
+                  <div className="py-6 flex items-center justify-center gap-2 text-xs text-on-surface-muted">
+                    <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                    Memuat item pesanan...
+                  </div>
+                ) : quickItems.length === 0 ? (
+                  <p className="text-xs text-on-surface-muted py-3">
+                    Tidak ada detail item ditemukan.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-outline rounded-md bg-surface-deep border border-outline px-3">
+                    {quickItems.map((item) => (
+                      <div key={item.id} className="py-3 flex items-center gap-3">
+                        <div className="relative w-12 h-12 rounded bg-surface border border-outline overflow-hidden shrink-0">
+                          <Image
+                            src={item.image}
+                            alt={item.name}
+                            fill
+                            sizes="48px"
+                            unoptimized
+                            className="object-cover"
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0 text-xs">
+                          <p className="font-semibold text-on-surface truncate">
+                            {item.name}
+                          </p>
+                          <p className="text-on-surface-muted truncate">
+                            {item.notes ? `${item.notes} • ` : ""}Qty {item.qty}
+                          </p>
+                          <p className="text-[11px] text-emerald-400/90 truncate">
+                            {item.isSelfPickup ? "Self-Pickup (Office TW)" : item.courier}
+                          </p>
+                        </div>
+                        <div className="text-xs font-semibold text-on-surface tabular-nums shrink-0">
+                          {formatRupiah(item.unitPrice * item.qty)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex items-center justify-between pt-2 border-t border-outline text-xs">
+                  <span className="font-semibold uppercase tracking-wider text-on-surface-muted">
+                    Total Order
+                  </span>
+                  <span className="font-headline text-base text-primary tabular-nums">
+                    {formatRupiah(quickOrder.totalAmount)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-outline bg-surface-deep flex flex-wrap items-center justify-end gap-2">
+              {quickOrder.subOrders.some((s) => s.isSelfPickup) &&
+                quickOrder.paymentStatus === "paid" && (
+                  <Link
+                    href={`/admin/pickup?code=${encodeURIComponent(quickOrder.orderNumber)}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 hover:bg-emerald-600/30 text-xs font-semibold uppercase"
+                  >
+                    <ScanLine className="w-3.5 h-3.5" />
+                    Proses Pickup
+                  </Link>
+                )}
+              <Link
+                href={`/orders/status/${encodeURIComponent(quickOrder.orderNumber)}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-outline-strong hover:border-secondary text-xs font-semibold uppercase text-on-surface"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Buka Receipt Lengkap
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Footer />
     </div>
   );
