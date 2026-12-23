@@ -75,9 +75,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const { error: profileErr } = await admin
+    const supabase = await createServerClient();
+    const { error: profileErr } = await supabase
       .from("profiles")
-      .update({
+      .upsert({
+        id: created.user.id,
         callsign,
         full_name: fullName,
         city_name: city || null,
@@ -85,10 +87,10 @@ export async function POST(request: Request) {
         whatsapp: whatsapp || null,
         role,
         is_seller_verified: isSellerVerified,
-      })
-      .eq("id", created.user.id);
+      }, { onConflict: "id" });
 
     if (profileErr) {
+      await admin.auth.admin.deleteUser(created.user.id);
       return NextResponse.json({ error: profileErr.message }, { status: 400 });
     }
 

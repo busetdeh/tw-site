@@ -596,6 +596,11 @@ create policy "profiles_update_own_or_admin" on public.profiles
     or (auth.uid() = id and role = (select p.role from public.profiles p where p.id = auth.uid()))
   );
 
+drop policy if exists "profiles_insert_admin" on public.profiles;
+create policy "profiles_insert_admin" on public.profiles
+  for insert to authenticated
+  with check (public.is_admin());
+
 -- pilot_rigs
 drop policy if exists "pilot_rigs_public_read" on public.pilot_rigs;
 create policy "pilot_rigs_public_read" on public.pilot_rigs
@@ -823,7 +828,7 @@ grant select on public.fly_spots to anon, authenticated;
 grant select on public.gallery_items to anon, authenticated;
 
 -- Authenticated user privileges (dibatasi ketat oleh RLS per user_id / role)
-grant select, update on public.profiles to authenticated;
+grant select, insert, update on public.profiles to authenticated;
 grant insert, update, delete on public.pilot_rigs to authenticated;
 grant insert, update, delete on public.products to authenticated;
 grant insert, update, delete on public.product_variants to authenticated;
