@@ -17,7 +17,7 @@ function LoginForm() {
   const callbackError = searchParams.get("error");
 
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(
@@ -30,9 +30,9 @@ function LoginForm() {
     e.preventDefault();
     setError("");
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail.includes("@")) {
-      setError("Masukkan alamat email yang terdaftar untuk masuk.");
+    const trimmedIdentifier = identifier.trim();
+    if (trimmedIdentifier.length < 3) {
+      setError("Masukkan email atau callsign yang terdaftar.");
       return;
     }
 
@@ -43,17 +43,32 @@ function LoginForm() {
 
     setLoading(true);
     try {
+      let loginEmail = trimmedIdentifier;
+      if (!trimmedIdentifier.includes("@")) {
+        const resolveResponse = await fetch("/api/auth/resolve-callsign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ callsign: trimmedIdentifier }),
+        });
+        const resolvePayload = await resolveResponse.json();
+        if (!resolveResponse.ok || !resolvePayload.email) {
+          setError(resolvePayload.error || "Email atau callsign tidak terdaftar.");
+          return;
+        }
+        loginEmail = resolvePayload.email;
+      }
+
       const supabase = createClient();
       const { data: authData, error: signInError } =
         await supabase.auth.signInWithPassword({
-          email: trimmedEmail,
+          email: loginEmail,
           password,
         });
 
       if (signInError) {
         setError(
           signInError.message === "Invalid login credentials"
-            ? "Email atau password tidak sesuai."
+          ? "Email/callsign atau password tidak sesuai."
             : signInError.message
         );
         return;
@@ -97,20 +112,20 @@ function LoginForm() {
           MEMBER LOGIN
         </h1>
         <p className="text-sm text-on-surface-muted">
-          Sign in with your registered email to access your rigs, orders, and seller hub.
+          Sign in with your email or pilot callsign to access your rigs, orders, and seller hub.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <label className="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
-          Email Address
+          Email or Pilot Callsign
           <input
-            type="email"
+            type="text"
             required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="pilot@domain.com"
+            autoComplete="username"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            placeholder="pilot@domain.com atau CODE.FPV"
             className="rounded bg-surface border border-outline text-sm text-on-surface placeholder:text-on-surface-muted px-3 py-2.5 focus:border-secondary focus:ring-0"
           />
         </label>
