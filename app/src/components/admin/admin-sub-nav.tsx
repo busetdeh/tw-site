@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Newspaper,
   Package,
+  QrCode,
   ReceiptText,
   SlidersHorizontal,
   Users,
@@ -48,6 +49,7 @@ const ECOMMERCE_ITEMS: SidebarItem[] = [
   },
   { label: "Member Payouts", href: "/admin/payouts", match: "prefix", icon: Banknote },
   { label: "Repair Bookings", href: "/admin/repair-bookings", match: "prefix", icon: Wrench },
+  { label: "Payment Settings", href: "/admin/payments", match: "prefix", icon: QrCode },
   { label: "Platform Settings", href: "/admin#fee-settings", match: "none", icon: SlidersHorizontal },
   { label: "Live Storefront", href: "/shop", match: "none", icon: ExternalLink },
 ];

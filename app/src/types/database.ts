@@ -348,3 +348,25 @@ export interface CommunityModerationRules {
   updated_by: string | null;
   updated_at: string;
 }
+
+export interface ManualBankAccount {
+  id: string;
+  bank: string;
+  account_number: string;
+  account_holder: string;
+  notes?: string;
+}
+
+export interface PaymentSettings {
+  id: "global";
+  qris_enabled: boolean;
+  qris_label: string;
+  qris_image_url: string | null;
+  qris_instructions: string;
+  manual_transfer_enabled: boolean;
+  manual_transfer_accounts: ManualBankAccount[];
+  manual_transfer_instructions: string;
+  confirmation_whatsapp: string | null;
+  updated_by: string | null;
+  updated_at: string;
+}

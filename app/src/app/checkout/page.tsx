@@ -6,11 +6,15 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Building2,
+  Check,
+  Copy,
   Loader2,
   Lock,
   MapPin,
   Minus,
   Plus,
+  QrCode,
   Search,
   ShieldCheck,
   ShoppingBag,
@@ -20,6 +24,9 @@ import { useAuth } from "@/components/auth/auth-context";
 import { useCart, type CartItem } from "@/components/layout/cart-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import type { PaymentSettings } from "@/types/database";
 import { formatRupiah } from "@/lib/utils";
 
 interface DestinationSuggestion {
@@ -97,8 +104,30 @@ export default function CheckoutPage() {
   const [selectedCouriers, setSelectedCouriers] = useState<Record<string, ShippingOption>>({});
   const [rentalHandovers, setRentalHandovers] = useState<Record<string, number>>({});
   const [paymentMethod, setPaymentMethod] = useState<"qris" | "va" | "ewallet">("qris");
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings | null>(null);
+  const [copiedAccId, setCopiedAccId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
+    supabase
+      .from("payment_settings")
+      .select("*")
+      .eq("id", "global")
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        const ps = data as PaymentSettings;
+        setPaymentSettings(ps);
+        if (!ps.qris_enabled && ps.manual_transfer_enabled) {
+          setPaymentMethod("va");
+        } else if (ps.qris_enabled) {
+          setPaymentMethod("qris");
+        }
+      });
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -688,31 +717,144 @@ export default function CheckoutPage() {
               </section>
 
               {/* Payment Method */}
-              <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-3">
+              <section className="rounded-md bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
                 <h2 className="text-sm font-semibold uppercase tracking-wider text-on-surface">
-                  4. Payment Method (Midtrans / Xendit)
+                  4. Payment Method
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {[
-                    { id: "qris", title: "QRIS", sub: "Instant scan" },
-                    { id: "va", title: "Virtual Account", sub: "BCA / Mandiri / BNI" },
-                    { id: "ewallet", title: "E-Wallet", sub: "GoPay / OVO" },
-                  ].map((m) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(!paymentSettings || paymentSettings.qris_enabled) && (
                     <button
-                      key={m.id}
                       type="button"
-                      onClick={() => setPaymentMethod(m.id as "qris" | "va" | "ewallet")}
-                      className={`p-3 rounded-md text-left cursor-pointer transition-colors ${
-                        paymentMethod === m.id
+                      onClick={() => setPaymentMethod("qris")}
+                      className={`p-3 rounded-md text-left cursor-pointer transition-colors flex items-center gap-3 ${
+                        paymentMethod === "qris"
                           ? "border-2 border-primary bg-surface-container-high"
                           : "border border-outline bg-surface hover:border-outline-strong"
                       }`}
                     >
-                      <p className="text-sm font-semibold text-on-surface">{m.title}</p>
-                      <p className="text-xs text-on-surface-muted">{m.sub}</p>
+                      <QrCode className="w-5 h-5 text-primary shrink-0" />
+                      <div>
+                        <p className="text-sm font-semibold text-on-surface">QRIS</p>
+                        <p className="text-xs text-on-surface-muted">
+                          {paymentSettings?.qris_label || "Scan e-wallet / m-banking"}
+                        </p>
+                      </div>
                     </button>
-                  ))}
+                  )}
+
+                  {(!paymentSettings || paymentSettings.manual_transfer_enabled) && (
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod("va")}
+                      className={`p-3 rounded-md text-left cursor-pointer transition-colors flex items-center gap-3 ${
+                        paymentMethod === "va"
+                          ? "border-2 border-primary bg-surface-container-high"
+                          : "border border-outline bg-surface hover:border-outline-strong"
+                      }`}
+                    >
+                      <Building2 className="w-5 h-5 text-primary shrink-0" />
+                      <div>
+                        <p className="text-sm font-semibold text-on-surface">
+                          Transfer Manual
+                        </p>
+                        <p className="text-xs text-on-surface-muted">
+                          {paymentSettings?.manual_transfer_accounts?.length
+                            ? paymentSettings.manual_transfer_accounts
+                                .map((a) => a.bank)
+                                .join(" / ")
+                            : "BCA / Mandiri / BNI"}
+                        </p>
+                      </div>
+                    </button>
+                  )}
                 </div>
+
+                {/* QRIS Preview */}
+                {paymentMethod === "qris" && (
+                  <div className="rounded-md bg-surface-deep border border-outline p-4 flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+                    {paymentSettings?.qris_image_url ? (
+                      <div className="relative w-36 h-36 rounded bg-white p-1.5 border border-outline-strong shrink-0 overflow-hidden">
+                        <Image
+                          src={paymentSettings.qris_image_url}
+                          alt={paymentSettings.qris_label || "QRIS"}
+                          fill
+                          sizes="144px"
+                          unoptimized={paymentSettings.qris_image_url.startsWith("http")}
+                          className="object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-28 h-28 rounded bg-surface border border-outline flex items-center justify-center shrink-0">
+                        <QrCode className="w-10 h-10 text-on-surface-muted/40" />
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-1.5 text-xs text-on-surface-muted">
+                      <span className="font-semibold uppercase tracking-wider text-on-surface">
+                        {paymentSettings?.qris_label || "QRIS Throttle Warriors"}
+                      </span>
+                      <p className="leading-5">
+                        {paymentSettings?.qris_instructions ||
+                          "Scan kode QRIS di atas setelah klik Pay Now. Detail pembayaran lengkap juga tersedia pada halaman Order Receipt."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Manual Bank Accounts Preview */}
+                {paymentMethod === "va" && (
+                  <div className="rounded-md bg-surface-deep border border-outline p-4 flex flex-col gap-3">
+                    {paymentSettings?.manual_transfer_accounts?.length ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {paymentSettings.manual_transfer_accounts.map((acc) => (
+                          <div
+                            key={acc.id}
+                            className="p-3 rounded bg-surface border border-outline flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                                {acc.bank}
+                              </div>
+                              <div className="text-sm font-semibold text-on-surface tabular-nums truncate">
+                                {acc.account_number}
+                              </div>
+                              <div className="text-[11px] text-on-surface-muted truncate">
+                                a.n. {acc.account_holder}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard
+                                  ?.writeText(acc.account_number)
+                                  .catch(() => {});
+                                setCopiedAccId(acc.id);
+                                setTimeout(() => setCopiedAccId(null), 1800);
+                              }}
+                              aria-label={`Copy rekening ${acc.bank}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-outline-strong hover:border-secondary text-[10px] font-semibold uppercase text-on-surface cursor-pointer shrink-0"
+                            >
+                              {copiedAccId === acc.id ? (
+                                <Check className="w-3 h-3 text-emerald-400" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                              {copiedAccId === acc.id ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-on-surface-muted">
+                        Admin belum menambahkan rekening transfer manual di{" "}
+                        <span className="text-on-surface">Admin → Payment Settings</span>.
+                      </p>
+                    )}
+                    <p className="text-xs text-on-surface-muted leading-5">
+                      {paymentSettings?.manual_transfer_instructions ||
+                        "Transfer sesuai total tagihan ke rekening resmi di atas, lalu konfirmasi bukti transfer ke Admin."}
+                    </p>
+                  </div>
+                )}
               </section>
             </div>
 

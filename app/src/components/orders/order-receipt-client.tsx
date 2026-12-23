@@ -19,7 +19,14 @@ import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
-import type { Order, OrderItem, Product, RentalBooking, SubOrder } from "@/types/database";
+import type {
+  Order,
+  OrderItem,
+  PaymentSettings,
+  Product,
+  RentalBooking,
+  SubOrder,
+} from "@/types/database";
 
 interface OrderReceiptClientProps {
   orderNumber: string;
@@ -137,6 +144,8 @@ export function OrderReceiptClient({
 }: OrderReceiptClientProps) {
   const { user } = useAuth();
   const [copied, setCopied] = useState(false);
+  const [copiedBankId, setCopiedBankId] = useState<string | null>(null);
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [liveData, setLiveData] = useState<LiveReceiptData | null>(null);
   const [disputeOpen, setDisputeOpen] = useState(false);
@@ -144,6 +153,19 @@ export function OrderReceiptClient({
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createClient();
+    supabase
+      .from("payment_settings")
+      .select("*")
+      .eq("id", "global")
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) setPaymentSettings(data as PaymentSettings);
+      });
+  }, []);
 
   useEffect(() => {
     const cleanRef = orderNumber.replace(/^#/, "");
@@ -417,6 +439,102 @@ export function OrderReceiptClient({
               </span>
             </div>
           </section>
+
+          {/* Payment Instructions (for pending live orders) */}
+          {liveData?.paymentStatus === "pending" && paymentSettings && (
+            <section className="bg-surface-container border border-primary/60 rounded-lg p-6 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-headline text-headline-sm uppercase text-on-surface">
+                  Instruksi Pembayaran ({methodKey === "qris" ? "QRIS" : "Transfer Manual"})
+                </h2>
+                <span className="font-title text-base font-semibold text-primary tabular-nums">
+                  {formatRupiah(grandTotal)}
+                </span>
+              </div>
+
+              {methodKey === "qris" && paymentSettings.qris_enabled ? (
+                <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-start">
+                  {paymentSettings.qris_image_url && (
+                    <div className="relative w-48 h-48 rounded-md bg-white p-2 border border-outline-strong shrink-0 overflow-hidden">
+                      <Image
+                        src={paymentSettings.qris_image_url}
+                        alt={paymentSettings.qris_label || "QRIS"}
+                        fill
+                        sizes="192px"
+                        unoptimized={paymentSettings.qris_image_url.startsWith("http")}
+                        className="object-contain"
+                      />
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-2 text-sm text-on-surface-muted">
+                    <span className="font-semibold text-on-surface">
+                      {paymentSettings.qris_label}
+                    </span>
+                    <p className="leading-6">{paymentSettings.qris_instructions}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {paymentSettings.manual_transfer_accounts?.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {paymentSettings.manual_transfer_accounts.map((acc) => (
+                        <div
+                          key={acc.id}
+                          className="p-3.5 rounded bg-surface-deep border border-outline flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold uppercase text-primary">
+                              {acc.bank}
+                            </div>
+                            <div className="text-base font-semibold text-on-surface tabular-nums">
+                              {acc.account_number}
+                            </div>
+                            <div className="text-xs text-on-surface-muted">
+                              a.n. {acc.account_holder}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard
+                                ?.writeText(acc.account_number)
+                                .catch(() => {});
+                              setCopiedBankId(acc.id);
+                              setTimeout(() => setCopiedBankId(null), 1800);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong hover:border-secondary text-[11px] font-semibold uppercase text-on-surface cursor-pointer shrink-0"
+                          >
+                            {copiedBankId === acc.id ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                            {copiedBankId === acc.id ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-sm text-on-surface-muted leading-6">
+                    {paymentSettings.manual_transfer_instructions}
+                  </p>
+                </div>
+              )}
+
+              {paymentSettings.confirmation_whatsapp && (
+                <a
+                  href={`https://wa.me/${paymentSettings.confirmation_whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(
+                    `Halo Admin Throttle Warriors, saya ingin konfirmasi pembayaran untuk Order ${displayRef} sebesar ${formatRupiah(grandTotal)}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold uppercase tracking-wider w-fit transition-colors"
+                >
+                  Konfirmasi Pembayaran via WhatsApp
+                </a>
+              )}
+            </section>
+          )}
 
           {/* Marketplace Items */}
           {items.length > 0 && (
