@@ -34,7 +34,12 @@ import {
   type FeedAuthor,
   type FeedPostView,
 } from "@/lib/community";
+import {
+  DEFAULT_MODERATION_RULES,
+  findBlockedWords,
+} from "@/lib/moderation-filter";
 import type {
+  CommunityModerationRules,
   CommunityModerationStatus,
   CommunityPost,
   CommunityTag,
@@ -98,6 +103,11 @@ export function CommunityFeedClient() {
   } | null>(null);
   const [modNote, setModNote] = useState("");
   const [modSaving, setModSaving] = useState(false);
+
+  // Auto-moderation anti-SARA rules
+  const [modRules, setModRules] = useState<CommunityModerationRules>(
+    DEFAULT_MODERATION_RULES
+  );
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -218,6 +228,50 @@ export function CommunityFeedClient() {
     fetchFeed();
   }, [fetchFeed]);
 
+  useEffect(() => {
+    if (!supabaseReady) return;
+    const supabase = createClient();
+    supabase
+      .from("community_moderation_rules")
+      .select("*")
+      .eq("id", "global")
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) setModRules(data as CommunityModerationRules);
+      });
+  }, [supabaseReady]);
+
+  const evaluateContentFilter = (
+    text: string
+  ): {
+    blocked: boolean;
+    status: CommunityModerationStatus;
+    note: string | null;
+    matchedWords: string[];
+  } => {
+    if (!modRules.is_enabled) {
+      return { blocked: false, status: "active", note: null, matchedWords: [] };
+    }
+    const matchedWords = findBlockedWords(text, modRules.blocked_words);
+    if (matchedWords.length === 0) {
+      return { blocked: false, status: "active", note: null, matchedWords: [] };
+    }
+    if (modRules.action_mode === "block") {
+      return {
+        blocked: true,
+        status: "active",
+        note: `${modRules.warning_message} (Kata terdeteksi: ${matchedWords.join(", ")})`,
+        matchedWords,
+      };
+    }
+    return {
+      blocked: false,
+      status: "warning",
+      note: `Auto-Filter: ${modRules.warning_message} (Kata: ${matchedWords.join(", ")})`,
+      matchedWords,
+    };
+  };
+
   const tagCounts = useMemo(() => {
     const map = new Map<CommunityTag, number>();
     for (const p of posts) {
@@ -306,6 +360,12 @@ export function CommunityFeedClient() {
     const text = content.trim();
     if (!text) return;
 
+    const filterResult = evaluateContentFilter(text);
+    if (filterResult.blocked) {
+      setErrorMsg(filterResult.note || modRules.warning_message);
+      return;
+    }
+
     if (!user || !supabaseReady || usingDemo) {
       const demoNew: FeedPostView = {
         id: `demo-${Date.now()}`,
@@ -314,8 +374,8 @@ export function CommunityFeedClient() {
         content: text,
         tag,
         images,
-        moderation_status: "active",
-        moderation_note: null,
+        moderation_status: filterResult.status,
+        moderation_note: filterResult.note,
         created_at: new Date().toISOString(),
         author: {
           id: user?.id || "demo-me",
@@ -332,7 +392,11 @@ export function CommunityFeedClient() {
       setPosts((prev) => [demoNew, ...prev]);
       setContent("");
       setImages([]);
-      showToast("Thread diposting (Demo)");
+      showToast(
+        filterResult.status === "warning"
+          ? "Thread diposting dengan flag Warning (Demo)"
+          : "Thread diposting (Demo)"
+      );
       return;
     }
 
@@ -346,12 +410,17 @@ export function CommunityFeedClient() {
         content: text,
         tag,
         images,
-        moderation_status: "active",
+        moderation_status: filterResult.status,
+        moderation_note: filterResult.note,
       });
       if (error) throw error;
       setContent("");
       setImages([]);
-      showToast("Thread berhasil diposting!");
+      showToast(
+        filterResult.status === "warning"
+          ? "Thread tayang dengan flag Warning (ditinjau admin)."
+          : "Thread berhasil diposting!"
+      );
       await fetchFeed();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Gagal membuat thread.");
@@ -364,6 +433,12 @@ export function CommunityFeedClient() {
     const text = (replyDrafts[parentId] || "").trim();
     if (!text) return;
 
+    const filterResult = evaluateContentFilter(text);
+    if (filterResult.blocked) {
+      setErrorMsg(filterResult.note || modRules.warning_message);
+      return;
+    }
+
     if (!user || !supabaseReady || usingDemo) {
       const demoReply: FeedPostView = {
         id: `demo-reply-${Date.now()}`,
@@ -372,8 +447,8 @@ export function CommunityFeedClient() {
         content: text,
         tag: parentTag,
         images: [],
-        moderation_status: "active",
-        moderation_note: null,
+        moderation_status: filterResult.status,
+        moderation_note: filterResult.note,
         created_at: new Date().toISOString(),
         author: {
           id: user?.id || "demo-me",
@@ -406,11 +481,16 @@ export function CommunityFeedClient() {
         content: text,
         tag: parentTag,
         images: [],
-        moderation_status: "active",
+        moderation_status: filterResult.status,
+        moderation_note: filterResult.note,
       });
       if (error) throw error;
       setReplyDrafts((prev) => ({ ...prev, [parentId]: "" }));
-      showToast("Balasan terkirim");
+      showToast(
+        filterResult.status === "warning"
+          ? "Balasan tayang dengan flag Warning."
+          : "Balasan terkirim"
+      );
       await fetchFeed();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Gagal mengirim balasan.");

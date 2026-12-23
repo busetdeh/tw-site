@@ -14,11 +14,13 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
+import { CommunityWordFilter } from "@/components/admin/community-word-filter";
 import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -44,6 +46,7 @@ export default function AdminCommunityModerationPage() {
   const isAdmin = profile?.role === "admin";
   const supabaseReady = isSupabaseConfigured();
 
+  const [activeTab, setActiveTab] = useState<"posts" | "filter">("posts");
   const [rows, setRows] = useState<AdminPostRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [usingDemo, setUsingDemo] = useState(false);
@@ -333,6 +336,40 @@ export default function AdminCommunityModerationPage() {
           </div>
         </div>
 
+        {/* Tab Switcher */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-outline pb-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab("posts")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
+              activeTab === "posts"
+                ? "bg-primary text-on-primary"
+                : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+            )}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            Moderasi Postingan ({counts.all})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("filter")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
+              activeTab === "filter"
+                ? "bg-primary text-on-primary"
+                : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+            )}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Filter Kata &amp; Anti-SARA
+          </button>
+        </div>
+
+        {activeTab === "filter" ? (
+          <CommunityWordFilter />
+        ) : (
+        <>
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
@@ -541,6 +578,8 @@ export default function AdminCommunityModerationPage() {
               </div>
             ))}
           </div>
+        )}
+        </>
         )}
       </AdminShell>
       <Footer />

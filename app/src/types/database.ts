@@ -327,3 +327,15 @@ export interface CommunityPost {
   created_at: string;
   updated_at: string;
 }
+
+export type ModerationActionMode = "block" | "flag_warning";
+
+export interface CommunityModerationRules {
+  id: "global";
+  is_enabled: boolean;
+  action_mode: ModerationActionMode;
+  blocked_words: string[];
+  warning_message: string;
+  updated_by: string | null;
+  updated_at: string;
+}
