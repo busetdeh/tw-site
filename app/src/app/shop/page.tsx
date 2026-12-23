@@ -22,17 +22,22 @@ const CATEGORIES: { label: string; value: "all" | ListingType }[] = [
 ];
 const SHOP_PER_PAGE = 8;
 
+type SortOption = "newest" | "price_asc" | "price_desc";
+type SellerFilter = "all" | "official" | "member";
+
 interface DisplayItem {
   slug: string;
   title: string;
   listingType: ListingType;
   condition: "New" | "Used";
   sellerName: string;
+  sellerType: "official" | "member";
   originCity: string;
   price: number;
   image: string;
   deposit?: number;
   variants?: string[];
+  createdAt?: string;
 }
 
 const FALLBACK_IMAGE: Record<ListingType, string> = {
@@ -44,6 +49,9 @@ const FALLBACK_IMAGE: Record<ListingType, string> = {
 export default function ShopPage() {
   const [category, setCategory] = useState<"all" | ListingType>("all");
   const [condition, setCondition] = useState<"all" | "New" | "Used">("all");
+  const [sellerType, setSellerType] = useState<SellerFilter>("all");
+  const [cityFilter, setCityFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<SortOption>("newest");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [liveItems, setLiveItems] = useState<DisplayItem[] | null>(null);
@@ -109,21 +117,24 @@ export default function ShopPage() {
 
       const mapped: DisplayItem[] = (products as Product[]).map((p) => {
         const seller = sellerMap.get(p.seller_id);
+        const isOfficial =
+          p.listing_type === "official_merch" || p.listing_type === "rental";
         return {
           slug: p.slug,
           title: p.name,
           listingType: p.listing_type,
           condition: p.condition === "used" ? "Used" : "New",
-          sellerName:
-            p.listing_type === "official_merch"
-              ? "Official TW"
-              : seller
-                ? `@${seller.callsign}`
-                : "TW Member",
+          sellerName: isOfficial
+            ? "Official TW"
+            : seller
+              ? `@${seller.callsign}`
+              : "TW Member",
+          sellerType: isOfficial ? "official" : "member",
           originCity: p.origin_city_name || seller?.city_name || "Indonesia",
           price: p.base_price,
           deposit: p.deposit_amount > 0 ? p.deposit_amount : undefined,
           image: p.images?.[0] || FALLBACK_IMAGE[p.listing_type],
+          createdAt: p.created_at,
         };
       });
 
@@ -182,13 +193,34 @@ export default function ShopPage() {
     };
   }, [fetchProducts]);
 
-  const sourceItems: DisplayItem[] = liveItems ?? MARKETPLACE_ITEMS;
+  const sourceItems: DisplayItem[] = useMemo(() => {
+    if (liveItems) return liveItems;
+    return MARKETPLACE_ITEMS.map((item) => ({
+      ...item,
+      sellerType:
+        item.sellerName.toLowerCase().includes("official") ||
+        item.listingType === "official_merch" ||
+        item.listingType === "rental"
+          ? "official"
+          : "member",
+    }));
+  }, [liveItems]);
+
+  const availableCities = useMemo(() => {
+    const cities = new Set<string>();
+    for (const item of sourceItems) {
+      if (item.originCity?.trim()) cities.add(item.originCity.trim());
+    }
+    return Array.from(cities).sort((a, b) => a.localeCompare(b));
+  }, [sourceItems]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return sourceItems.filter((item) => {
+    const list = sourceItems.filter((item) => {
       if (category !== "all" && item.listingType !== category) return false;
       if (condition !== "all" && item.condition !== condition) return false;
+      if (sellerType !== "all" && item.sellerType !== sellerType) return false;
+      if (cityFilter !== "all" && item.originCity !== cityFilter) return false;
       if (
         q &&
         !item.title.toLowerCase().includes(q) &&
@@ -199,7 +231,15 @@ export default function ShopPage() {
       }
       return true;
     });
-  }, [sourceItems, category, condition, query]);
+
+    if (sortBy === "price_asc") {
+      return [...list].sort((a, b) => a.price - b.price);
+    }
+    if (sortBy === "price_desc") {
+      return [...list].sort((a, b) => b.price - a.price);
+    }
+    return list;
+  }, [sourceItems, category, condition, sellerType, cityFilter, sortBy, query]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / SHOP_PER_PAGE));
   const currentPage = Math.min(page, totalPages);
@@ -216,215 +256,291 @@ export default function ShopPage() {
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-10 flex flex-col gap-6 sm:gap-8">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4 border-b border-outline pb-4 sm:pb-6">
-          <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted">
-                <span
-                  className={cn(
-                    "w-1.5 h-1.5 rounded-full",
-                    realtimeStatus === "live"
-                      ? "bg-green-500 animate-pulse"
-                      : "bg-primary"
-                  )}
-                />
-                {realtimeStatus === "live"
-                  ? liveItems
-                    ? "Live Sync"
-                    : "Live Sync • Demo Catalog"
-                  : "Demo Catalog"}
-                {lastSyncedAt && (
-                  <span className="tabular-nums opacity-75">• {lastSyncedAt}</span>
-                )}
-              </span>
-              {isSupabaseConfigured() && (
-                <button
-                  type="button"
-                  onClick={fetchProducts}
-                  aria-label="Refresh marketplace"
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface cursor-pointer"
-                >
-                  <RefreshCw
-                    className={cn("w-3 h-3", isRefreshing && "animate-spin")}
-                  />
-                  Refresh
-                </button>
-              )}
-            </div>
-            <h1 className="font-headline text-3xl sm:text-display-md-mobile lg:text-display-md uppercase text-on-surface">
-              MARKETPLACE &amp; RENTALS
-            </h1>
-            <p className="text-xs sm:text-sm text-on-surface-muted">
-              Official Throttle Warriors drops, verified member spareparts, and daily streamer gear rental.
-            </p>
-          </div>
-          <Link
-            href="/dashboard/selling"
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors self-start md:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            Sell Your Gear
-          </Link>
-        </div>
-
-        {/* Category & Filter Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-          <div className="-mx-3 flex items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat.value}
-                type="button"
-                onClick={() => {
-                  setCategory(cat.value);
-                  setPage(1);
-                }}
-                className={cn(
-                  "shrink-0 whitespace-nowrap px-3 py-1.5 rounded text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer sm:px-4 sm:py-2 sm:text-xs",
-                  category === cat.value
-                    ? "bg-primary text-on-primary"
-                    : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
-                )}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3">
-            <select
-              aria-label="Filter by condition"
-              value={condition}
-              onChange={(e) => {
-                setCondition(e.target.value as "all" | "New" | "Used");
-                setPage(1);
-              }}
-              className="min-w-0 flex-1 rounded bg-surface-container border border-outline text-[11px] font-semibold uppercase text-on-surface px-2.5 py-2 focus:border-secondary focus:ring-0 sm:flex-none sm:px-3 sm:text-xs"
-            >
-              <option value="all">Condition: All</option>
-              <option value="New">New</option>
-              <option value="Used">Used</option>
-            </select>
-
-            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
-              <Search className="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search gear, seller, city..."
-                className="w-full rounded bg-surface-container border border-outline text-xs text-on-surface placeholder:text-on-surface-muted pl-9 pr-2.5 py-2 focus:border-secondary focus:ring-0 sm:text-sm sm:pr-3"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Product Grid */}
-        {filtered.length === 0 ? (
-          <div className="py-16 text-center rounded-md border border-outline bg-surface-container text-sm text-on-surface-muted">
-            No items match your current filter.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:gap-6 items-stretch lg:grid-cols-4">
-            {paginated.map((item) => {
-              const isRental = item.listingType === "rental";
-              const detailHref = isRental ? `/rentals/${item.slug}` : `/shop/${item.slug}`;
-              return (
-                <article
-                  key={item.slug}
-                  className={cn(
-                    "group relative h-full min-w-0 bg-surface-container border border-outline rounded-md overflow-hidden flex flex-col transition-colors",
-                    isRental ? "hover:border-primary" : "hover:border-outline-strong"
-                  )}
-                >
-                  <Link
-                    href={detailHref}
-                    aria-label={item.title}
-                    className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md"
-                  />
-                  <div className="relative aspect-square bg-surface-deep border-b border-outline block overflow-hidden">
-                    <Image
-                      src={item.image}
-                      alt={item.title}
-                      fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      unoptimized={item.image.startsWith("http")}
-                      className="object-cover group-hover:scale-105 transition-transform duration-300"
+      <main className="flex-1 py-8 lg:py-16">
+        <div className="max-w-7xl w-full mx-auto px-4 lg:px-6 flex flex-col gap-8">
+          {/* 1. Minimal Header & Filter Block (Stitch Template) */}
+          <div className="flex flex-col gap-6 border-b border-outline pb-6">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                    <span
+                      className={cn(
+                        "w-1.5 h-1.5 rounded-full",
+                        realtimeStatus === "live"
+                          ? "bg-green-500 animate-pulse"
+                          : "bg-primary"
+                      )}
                     />
-                    <span
-                      className={cn(
-                        "absolute top-2 left-2 px-1.5 py-0.5 rounded-sm text-[10px] font-semibold uppercase tracking-wider sm:top-3 sm:left-3 sm:px-2 sm:py-1 sm:text-xs",
-                        isRental && "bg-primary text-on-primary",
-                        !isRental && item.listingType === "official_merch" && "bg-secondary text-on-secondary",
-                        !isRental && item.listingType === "sparepart" && "bg-tertiary text-on-tertiary border border-outline-strong"
-                      )}
-                    >
-                      {isRental ? "RENTAL" : item.listingType === "official_merch" ? "OFFICIAL" : item.condition.toUpperCase()}
-                    </span>
-                  </div>
-
-                  <div className="p-3 sm:p-4 flex flex-col gap-1 flex-1">
-                    <h2 className="text-sm sm:text-base font-semibold leading-5 text-on-surface group-hover:text-primary transition-colors line-clamp-2">
-                      {item.title}
-                    </h2>
-                    <p className="text-[11px] sm:text-[13px] text-on-surface-muted line-clamp-1">
-                      {item.sellerName} • {item.originCity}
-                    </p>
-                  </div>
-
-                  <div className="px-3 py-2 border-t border-outline flex items-center justify-between gap-1.5 sm:px-4 sm:py-2.5 sm:gap-2">
-                    <span
-                      className={cn(
-                        "font-semibold tabular-nums",
-                        isRental
-                          ? "px-1.5 py-0.5 rounded-sm bg-primary text-on-primary text-[10px] uppercase sm:px-2 sm:py-1 sm:text-xs"
-                          : "text-sm sm:text-base text-on-surface"
-                      )}
-                    >
-                      {isRental ? `${formatRupiah(item.price)} / day` : formatRupiah(item.price)}
-                    </span>
-
-                    {isRental ? (
-                      <span className="px-2 py-1 rounded border border-outline-strong group-hover:border-secondary text-on-surface text-[10px] font-semibold uppercase transition-colors sm:px-3 sm:py-1.5 sm:text-xs">
-                        Book
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          addItem({
-                            id: item.slug,
-                            slug: item.slug,
-                            title: item.title,
-                            seller: `${item.sellerName} • ${item.originCity}`,
-                            price: item.price,
-                            quantity: 1,
-                            image: item.image,
-                            variant: item.variants?.[0] ?? item.condition,
-                          })
-                        }
-                        className="relative z-20 px-2 py-1 rounded bg-primary hover:bg-primary-hover text-on-primary text-[10px] font-semibold uppercase transition-colors cursor-pointer sm:px-3 sm:py-1.5 sm:text-xs"
-                      >
-                        Add +
-                      </button>
+                    {realtimeStatus === "live"
+                      ? liveItems
+                        ? "Live Sync"
+                        : "Live Sync • Demo Catalog"
+                      : "Demo Catalog"}
+                    {lastSyncedAt && (
+                      <span className="tabular-nums opacity-75">• {lastSyncedAt}</span>
                     )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
+                  </span>
+                  {isSupabaseConfigured() && (
+                    <button
+                      type="button"
+                      onClick={fetchProducts}
+                      aria-label="Refresh marketplace"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={cn("w-3 h-3", isRefreshing && "animate-spin")}
+                      />
+                      Refresh
+                    </button>
+                  )}
+                </div>
+                <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
+                  MARKETPLACE &amp; RENTALS
+                </h1>
+              </div>
 
-        <Pagination
-          currentPage={currentPage}
-          totalItems={filtered.length}
-          pageSize={SHOP_PER_PAGE}
-          onPageChange={setPage}
-        />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 sm:flex-initial">
+                  <Search className="w-[18px] h-[18px] text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="shop-search"
+                    type="search"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Search parts, merch, gear..."
+                    className="w-full sm:w-64 pl-9 pr-3 py-2 rounded bg-surface-container border border-outline text-on-surface placeholder:text-on-surface-muted font-body text-body-md focus:border-secondary focus:ring-0"
+                  />
+                </div>
+
+                <select
+                  aria-label="Sort listings"
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value as SortOption);
+                    setPage(1);
+                  }}
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-md py-2 px-3 focus:border-secondary focus:ring-0"
+                >
+                  <option value="newest">Newest</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                </select>
+
+                <Link
+                  href="/dashboard/selling"
+                  className="inline-flex items-center justify-center gap-1 px-4 py-2 min-h-[40px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface font-label text-label-md uppercase tracking-wider transition-colors"
+                >
+                  <Plus className="w-[18px] h-[18px]" />
+                  <span>Sell Your Gear</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* 2. Category & Filter Bar */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              {/* Primary Horizontal Tabs */}
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="tablist"
+                aria-label="Catalog categories"
+              >
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={category === cat.value}
+                    onClick={() => {
+                      setCategory(cat.value);
+                      setPage(1);
+                    }}
+                    className={cn(
+                      "px-4 py-1.5 rounded-sm font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer",
+                      category === cat.value
+                        ? "bg-primary text-on-primary"
+                        : "bg-surface-container border border-outline hover:border-outline-strong text-on-surface-muted hover:text-on-surface"
+                    )}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Compact Secondary Filter Strip */}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Condition"
+                  value={condition}
+                  onChange={(e) => {
+                    setCondition(e.target.value as "all" | "New" | "Used");
+                    setPage(1);
+                  }}
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 px-3 focus:border-secondary focus:ring-0"
+                >
+                  <option value="all">Condition: All</option>
+                  <option value="New">New</option>
+                  <option value="Used">Used</option>
+                </select>
+
+                <select
+                  aria-label="Seller type"
+                  value={sellerType}
+                  onChange={(e) => {
+                    setSellerType(e.target.value as SellerFilter);
+                    setPage(1);
+                  }}
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 px-3 focus:border-secondary focus:ring-0"
+                >
+                  <option value="all">Seller: All</option>
+                  <option value="official">Official TW</option>
+                  <option value="member">Member</option>
+                </select>
+
+                <select
+                  aria-label="City"
+                  value={cityFilter}
+                  onChange={(e) => {
+                    setCityFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 px-3 focus:border-secondary focus:ring-0"
+                >
+                  <option value="all">City: All</option>
+                  {availableCities.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Product Grid */}
+          {filtered.length === 0 ? (
+            <div className="py-16 text-center rounded-md border border-outline bg-surface-container text-sm text-on-surface-muted">
+              No items match your current filter.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 items-stretch">
+              {paginated.map((item) => {
+                const isRental = item.listingType === "rental";
+                const detailHref = isRental
+                  ? `/rentals/${item.slug}`
+                  : `/shop/${item.slug}`;
+                return (
+                  <article
+                    key={item.slug}
+                    className={cn(
+                      "group relative h-full min-w-0 bg-surface-container border border-outline rounded-md overflow-hidden flex flex-col transition-colors",
+                      isRental
+                        ? "hover:border-primary"
+                        : "hover:border-outline-strong"
+                    )}
+                  >
+                    <Link
+                      href={detailHref}
+                      aria-label={item.title}
+                      className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md"
+                    />
+                    <div className="relative aspect-square bg-surface-deep border-b border-outline overflow-hidden">
+                      <Image
+                        src={item.image}
+                        alt={item.title}
+                        fill
+                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
+                        unoptimized={item.image.startsWith("http")}
+                        className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+                      />
+                      <span
+                        className={cn(
+                          "absolute top-3 left-3 px-2 py-0.5 rounded-sm font-label text-label-sm uppercase tracking-wider",
+                          isRental && "bg-primary text-on-primary",
+                          !isRental &&
+                            item.listingType === "official_merch" &&
+                            "bg-secondary text-on-secondary",
+                          !isRental &&
+                            item.listingType === "sparepart" &&
+                            "bg-tertiary text-on-tertiary border border-outline-strong"
+                        )}
+                      >
+                        {isRental
+                          ? "RENTAL"
+                          : item.listingType === "official_merch"
+                            ? "OFFICIAL"
+                            : item.condition.toUpperCase()}
+                      </span>
+                    </div>
+
+                    <div className="p-3 sm:p-4 flex flex-col gap-1 flex-1">
+                      <h2 className="font-title text-sm sm:text-title-md text-on-surface group-hover:text-primary transition-colors line-clamp-2">
+                        {item.title}
+                      </h2>
+                      <p className="font-body text-xs sm:text-body-sm text-on-surface-muted line-clamp-1">
+                        {item.sellerName} • {item.originCity}
+                      </p>
+                    </div>
+
+                    <footer className="px-3 sm:px-4 py-2 border-t border-outline flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          "font-title tabular-nums",
+                          isRental
+                            ? "px-2 py-0.5 rounded-sm bg-primary text-on-primary font-label text-[11px] uppercase"
+                            : "text-sm sm:text-title-md text-on-surface"
+                        )}
+                      >
+                        {isRental
+                          ? `${formatRupiah(item.price)} / day`
+                          : formatRupiah(item.price)}
+                      </span>
+
+                      {isRental ? (
+                        <span className="px-2 sm:px-3 py-1 rounded border border-outline-strong group-hover:border-secondary text-on-surface font-label text-label-sm uppercase transition-colors">
+                          Book
+                        </span>
+                      ) : item.condition === "Used" ? (
+                        <span className="px-2 sm:px-3 py-1 rounded border border-outline-strong group-hover:border-secondary text-on-surface font-label text-label-sm uppercase transition-colors">
+                          View
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            addItem({
+                              id: item.slug,
+                              slug: item.slug,
+                              title: item.title,
+                              seller: `${item.sellerName} • ${item.originCity}`,
+                              price: item.price,
+                              quantity: 1,
+                              image: item.image,
+                              variant: item.variants?.[0] ?? item.condition,
+                            })
+                          }
+                          className="relative z-20 px-2 sm:px-3 py-1 rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-sm uppercase transition-colors cursor-pointer"
+                        >
+                          Add +
+                        </button>
+                      )}
+                    </footer>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filtered.length}
+            pageSize={SHOP_PER_PAGE}
+            onPageChange={setPage}
+          />
+        </div>
       </main>
 
       <Footer />
