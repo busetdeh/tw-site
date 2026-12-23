@@ -1,4 +1,4 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 function getR2Env() {
   const accountId = process.env.R2_ACCOUNT_ID?.trim() || "";
@@ -81,4 +81,41 @@ export async function uploadBufferToR2(params: {
     key: cleanKey,
     publicUrl: `${env.publicUrl}/${cleanKey}`,
   };
+}
+
+export function getR2ObjectKeyFromPublicUrl(publicUrl: string): string | null {
+  const env = getR2Env();
+  const prefix = `${env.publicUrl}/`;
+  if (!env.publicUrl || !publicUrl.startsWith(prefix)) return null;
+
+  const key = decodeURIComponent(publicUrl.slice(prefix.length).split(/[?#]/)[0]);
+  return key || null;
+}
+
+export async function deleteObjectsFromR2(keys: string[]): Promise<number> {
+  const env = getR2Env();
+  if (!isR2Configured()) {
+    throw new Error("Cloudflare R2 environment variables are not configured.");
+  }
+
+  const uniqueKeys = Array.from(
+    new Set(keys.map((key) => key.replace(/^\/+/, "")).filter(Boolean))
+  );
+  if (uniqueKeys.length === 0) return 0;
+
+  const client = getR2Client();
+  for (let index = 0; index < uniqueKeys.length; index += 1000) {
+    const batch = uniqueKeys.slice(index, index + 1000);
+    await client.send(
+      new DeleteObjectsCommand({
+        Bucket: env.bucketName,
+        Delete: {
+          Objects: batch.map((Key) => ({ Key })),
+          Quiet: true,
+        },
+      })
+    );
+  }
+
+  return uniqueKeys.length;
 }

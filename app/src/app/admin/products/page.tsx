@@ -272,12 +272,19 @@ export default function AdminProductsPage() {
     }
 
     try {
-      const supabase = createClient();
-      const { error } = await supabase.from("products").delete().eq("id", item.id);
-      if (error) throw error;
+      const response = await fetch("/api/products/delete", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ productId: item.id }),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        error?: string;
+        warning?: string;
+      } | null;
+      if (!response.ok) throw new Error(result?.error || "Gagal menghapus item.");
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       if (editingId === item.id) resetForm();
-      showToast("Item Dihapus");
+      showToast(result?.warning || "Item Dihapus");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus item.");
     }
