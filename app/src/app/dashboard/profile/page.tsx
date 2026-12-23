@@ -5,11 +5,14 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   Camera,
+  ImagePlus,
   LayoutDashboard,
   Loader2,
+  Pencil,
   ReceiptText,
   Store,
   UserCog,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { Navbar } from "@/components/layout/navbar";
@@ -28,6 +31,7 @@ interface DisplayRig {
   vtx?: string;
   rx?: string;
   shortDesc?: string;
+  photoUrl?: string;
   specs?: string;
   isPrimary?: boolean;
 }
@@ -112,12 +116,16 @@ export default function MemberProfileSettingsPage() {
 
   // Rigs state
   const [rigs, setRigs] = useState<DisplayRig[]>(DEMO_RIGS);
+  const [editingRigId, setEditingRigId] = useState<string | null>(null);
   const [rigName, setRigName] = useState("");
   const [rigClass, setRigClass] = useState("FREESTYLE");
   const [rigMotor, setRigMotor] = useState("");
   const [rigVtx, setRigVtx] = useState("");
   const [rigRx, setRigRx] = useState("");
   const [rigShortDesc, setRigShortDesc] = useState("");
+  const [rigPhotoUrl, setRigPhotoUrl] = useState("");
+  const [uploadingRigPhoto, setUploadingRigPhoto] = useState(false);
+  const [savingRig, setSavingRig] = useState(false);
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -156,6 +164,7 @@ export default function MemberProfileSettingsPage() {
             vtx: r.vtx_system || undefined,
             rx: r.rx_system || undefined,
             shortDesc: r.specs_summary || undefined,
+            photoUrl: r.photo_url || undefined,
             isPrimary: r.is_primary,
           }))
         );
@@ -262,93 +271,223 @@ export default function MemberProfileSettingsPage() {
     }
   };
 
-  const handleAddRig = async (e: React.FormEvent) => {
+  const resetRigForm = () => {
+    setEditingRigId(null);
+    setRigName("");
+    setRigClass("FREESTYLE");
+    setRigMotor("");
+    setRigVtx("");
+    setRigRx("");
+    setRigShortDesc("");
+    setRigPhotoUrl("");
+  };
+
+  const handleStartEditRig = (rig: DisplayRig) => {
+    setEditingRigId(rig.id);
+    setRigName(rig.name);
+    setRigClass(
+      ["FREESTYLE", "RACE SPEC", "CINEWHOOP", "LONG RANGE"].includes(
+        rig.classLabel
+      )
+        ? rig.classLabel
+        : "FREESTYLE"
+    );
+    setRigMotor(rig.motor || "");
+    setRigVtx(rig.vtx || "");
+    setRigRx(rig.rx || "");
+    setRigShortDesc(rig.shortDesc || rig.specs || "");
+    setRigPhotoUrl(rig.photoUrl || "");
+  };
+
+  const handleRigPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!user || !isSupabaseConfigured()) {
+      setRigPhotoUrl(URL.createObjectURL(file));
+      showToast("Preview Foto Rig Dipasang (Demo)");
+      return;
+    }
+    setUploadingRigPhoto(true);
+    setErrorMsg(null);
+    try {
+      const { publicUrl } = await uploadUserImage("rigs", user.id, file, {
+        maxWidth: 1280,
+        quality: 0.82,
+      });
+      setRigPhotoUrl(publicUrl);
+      showToast("Foto Rig Diunggah (WebP)");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal mengunggah foto rig."
+      );
+    } finally {
+      setUploadingRigPhoto(false);
+    }
+  };
+
+  const handleSubmitRig = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = rigName.trim();
     const motor = rigMotor.trim();
     const vtx = rigVtx.trim();
     const rx = rigRx.trim();
     const shortDesc = rigShortDesc.trim();
+    const photoUrl = rigPhotoUrl.trim();
     if (!name || (!motor && !vtx && !rx)) return;
 
-    const resetRigForm = () => {
-      setRigName("");
-      setRigMotor("");
-      setRigVtx("");
-      setRigRx("");
-      setRigShortDesc("");
-    };
-
     if (!user || !isSupabaseConfigured()) {
-      setRigs((prev) => [
-        ...prev,
-        {
-          id: `rig-${Date.now()}`,
-          name,
-          classLabel: rigClass,
-          motor: motor || undefined,
-          vtx: vtx || undefined,
-          rx: rx || undefined,
-          shortDesc: shortDesc || undefined,
-        },
-      ]);
+      if (editingRigId) {
+        setRigs((prev) =>
+          prev.map((r) =>
+            r.id === editingRigId
+              ? {
+                  ...r,
+                  name,
+                  classLabel: rigClass,
+                  motor: motor || undefined,
+                  vtx: vtx || undefined,
+                  rx: rx || undefined,
+                  shortDesc: shortDesc || undefined,
+                  photoUrl: photoUrl || undefined,
+                  specs: undefined,
+                }
+              : r
+          )
+        );
+        showToast("Rig FPV Diperbarui (Demo)");
+      } else {
+        setRigs((prev) => [
+          {
+            id: `rig-${Date.now()}`,
+            name,
+            classLabel: rigClass,
+            motor: motor || undefined,
+            vtx: vtx || undefined,
+            rx: rx || undefined,
+            shortDesc: shortDesc || undefined,
+            photoUrl: photoUrl || undefined,
+          },
+          ...prev,
+        ]);
+        showToast("Rig FPV Ditambahkan (Demo)");
+      }
       resetRigForm();
-      showToast("Rig FPV Ditambahkan (Demo)");
       return;
     }
 
+    setSavingRig(true);
+    setErrorMsg(null);
     try {
       const supabase = createClient();
       const basePayload = {
-        pilot_id: user.id,
         name,
         category: rigClass,
         motors: motor || null,
         vtx_system: vtx || null,
         specs_summary: shortDesc || null,
-        is_primary: rigs.length === 0,
+        photo_url: photoUrl || null,
       };
 
-      let { data, error } = await supabase
-        .from("pilot_rigs")
-        .insert({ ...basePayload, rx_system: rx || null })
-        .select("*")
-        .single();
-
-      // Fallback gracefully if migration 20261223_pilot_rigs_rx_system.sql hasn't been run yet
-      if (error && error.message.toLowerCase().includes("rx_system")) {
-        const retryDesc = [shortDesc, rx ? `RX: ${rx}` : ""]
-          .filter(Boolean)
-          .join(" • ");
-        const retry = await supabase
+      if (editingRigId) {
+        let { data, error } = await supabase
           .from("pilot_rigs")
-          .insert({ ...basePayload, specs_summary: retryDesc || null })
+          .update({ ...basePayload, rx_system: rx || null })
+          .eq("id", editingRigId)
           .select("*")
           .single();
-        data = retry.data;
-        error = retry.error;
+
+        if (error && error.message.toLowerCase().includes("rx_system")) {
+          const retryDesc = [shortDesc, rx ? `RX: ${rx}` : ""]
+            .filter(Boolean)
+            .join(" • ");
+          const retry = await supabase
+            .from("pilot_rigs")
+            .update({ ...basePayload, specs_summary: retryDesc || null })
+            .eq("id", editingRigId)
+            .select("*")
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
+
+        if (error) throw error;
+        const updated = data as PilotRig;
+        setRigs((prev) =>
+          prev.map((r) =>
+            r.id === editingRigId
+              ? {
+                  id: updated.id,
+                  name: updated.name,
+                  classLabel: updated.category.toUpperCase(),
+                  motor: updated.motors || motor || undefined,
+                  vtx: updated.vtx_system || vtx || undefined,
+                  rx: updated.rx_system || rx || undefined,
+                  shortDesc: updated.specs_summary || shortDesc || undefined,
+                  photoUrl: updated.photo_url || photoUrl || undefined,
+                  isPrimary: updated.is_primary,
+                }
+              : r
+          )
+        );
+        resetRigForm();
+        showToast("Rig FPV Diperbarui");
+      } else {
+        let { data, error } = await supabase
+          .from("pilot_rigs")
+          .insert({
+            ...basePayload,
+            pilot_id: user.id,
+            rx_system: rx || null,
+            is_primary: rigs.length === 0,
+          })
+          .select("*")
+          .single();
+
+        // Fallback gracefully if migration 20261223_pilot_rigs_rx_system.sql hasn't been run yet
+        if (error && error.message.toLowerCase().includes("rx_system")) {
+          const retryDesc = [shortDesc, rx ? `RX: ${rx}` : ""]
+            .filter(Boolean)
+            .join(" • ");
+          const retry = await supabase
+            .from("pilot_rigs")
+            .insert({
+              ...basePayload,
+              pilot_id: user.id,
+              specs_summary: retryDesc || null,
+              is_primary: rigs.length === 0,
+            })
+            .select("*")
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
+
+        if (error) throw error;
+
+        const created = data as PilotRig;
+        setRigs((prev) => [
+          {
+            id: created.id,
+            name: created.name,
+            classLabel: created.category.toUpperCase(),
+            motor: created.motors || motor || undefined,
+            vtx: created.vtx_system || vtx || undefined,
+            rx: created.rx_system || rx || undefined,
+            shortDesc: created.specs_summary || shortDesc || undefined,
+            photoUrl: created.photo_url || photoUrl || undefined,
+            isPrimary: created.is_primary,
+          },
+          ...prev,
+        ]);
+        resetRigForm();
+        showToast("Rig FPV Tersimpan");
       }
-
-      if (error) throw error;
-
-      const created = data as PilotRig;
-      setRigs((prev) => [
-        {
-          id: created.id,
-          name: created.name,
-          classLabel: created.category.toUpperCase(),
-          motor: created.motors || motor || undefined,
-          vtx: created.vtx_system || vtx || undefined,
-          rx: created.rx_system || rx || undefined,
-          shortDesc: created.specs_summary || shortDesc || undefined,
-          isPrimary: created.is_primary,
-        },
-        ...prev,
-      ]);
-      resetRigForm();
-      showToast("Rig FPV Tersimpan");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal menambah rig.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal menyimpan data rig."
+      );
+    } finally {
+      setSavingRig(false);
     }
   };
 
@@ -782,67 +921,181 @@ export default function MemberProfileSettingsPage() {
                   rigs.map((rig) => (
                     <div
                       key={rig.id}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                        editingRigId === rig.id
+                          ? "bg-surface-container/70 border-l-2 border-l-primary"
+                          : ""
+                      }`}
                     >
-                      <div className="flex flex-col gap-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-title text-title-md text-on-surface">
-                            {rig.name}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm uppercase ${
-                              rig.isPrimary
-                                ? "bg-secondary text-on-secondary"
-                                : "bg-tertiary text-on-tertiary border border-outline-strong"
-                            }`}
-                          >
-                            {rig.classLabel}
-                          </span>
+                      <div className="flex items-start sm:items-center gap-4 min-w-0">
+                        <div className="relative w-24 sm:w-28 aspect-video rounded overflow-hidden border border-outline bg-surface shrink-0 flex items-center justify-center">
+                          {rig.photoUrl ? (
+                            <Image
+                              src={rig.photoUrl}
+                              alt={rig.name}
+                              fill
+                              sizes="112px"
+                              unoptimized={
+                                rig.photoUrl.startsWith("http") ||
+                                rig.photoUrl.startsWith("blob:")
+                              }
+                              className="object-cover"
+                            />
+                          ) : (
+                            <ImagePlus className="w-5 h-5 text-on-surface-muted/40" />
+                          )}
                         </div>
-                        {(rig.motor || rig.vtx || rig.rx) && (
-                          <div className="flex flex-wrap gap-1.5 pt-0.5">
-                            {rig.motor && (
-                              <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs tabular-nums">
-                                <span className="text-on-surface font-medium">Motor:</span>{" "}
-                                {rig.motor}
-                              </span>
-                            )}
-                            {rig.vtx && (
-                              <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs">
-                                <span className="text-on-surface font-medium">VTX:</span>{" "}
-                                {rig.vtx}
-                              </span>
-                            )}
-                            {rig.rx && (
-                              <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs">
-                                <span className="text-on-surface font-medium">RX:</span>{" "}
-                                {rig.rx}
-                              </span>
-                            )}
+
+                        <div className="flex flex-col gap-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-title text-title-md text-on-surface">
+                              {rig.name}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-sm font-label text-label-sm uppercase ${
+                                rig.isPrimary
+                                  ? "bg-secondary text-on-secondary"
+                                  : "bg-tertiary text-on-tertiary border border-outline-strong"
+                              }`}
+                            >
+                              {rig.classLabel}
+                            </span>
                           </div>
-                        )}
-                        {(rig.shortDesc || rig.specs) && (
-                          <p className="font-body text-body-sm text-on-surface-muted tabular-nums">
-                            {rig.shortDesc || rig.specs}
-                          </p>
-                        )}
+                          {(rig.motor || rig.vtx || rig.rx) && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {rig.motor && (
+                                <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs tabular-nums">
+                                  <span className="text-on-surface font-medium">
+                                    Motor:
+                                  </span>{" "}
+                                  {rig.motor}
+                                </span>
+                              )}
+                              {rig.vtx && (
+                                <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs">
+                                  <span className="text-on-surface font-medium">
+                                    VTX:
+                                  </span>{" "}
+                                  {rig.vtx}
+                                </span>
+                              )}
+                              {rig.rx && (
+                                <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs">
+                                  <span className="text-on-surface font-medium">
+                                    RX:
+                                  </span>{" "}
+                                  {rig.rx}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {(rig.shortDesc || rig.specs) && (
+                            <p className="font-body text-body-sm text-on-surface-muted tabular-nums">
+                              {rig.shortDesc || rig.specs}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveRig(rig.id)}
-                        className="px-3 py-1.5 rounded border border-outline-strong hover:border-primary text-on-surface-muted hover:text-on-surface font-label text-label-sm uppercase transition-colors cursor-pointer w-fit"
-                      >
-                        Hapus
-                      </button>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditRig(rig)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-strong hover:border-secondary text-on-surface-muted hover:text-on-surface font-label text-label-sm uppercase transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingRigId === rig.id) resetRigForm();
+                            handleRemoveRig(rig.id);
+                          }}
+                          className="px-3 py-1.5 rounded border border-outline-strong hover:border-primary text-on-surface-muted hover:text-on-surface font-label text-label-sm uppercase transition-colors cursor-pointer"
+                        >
+                          Hapus
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
               </div>
 
               <form
-                onSubmit={handleAddRig}
+                onSubmit={handleSubmitRig}
                 className="border-t border-outline pt-4 flex flex-col gap-3"
               >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
+                    {editingRigId ? "Edit Rig FPV" : "Tambah Rig Baru"}
+                  </span>
+                  {editingRigId && (
+                    <button
+                      type="button"
+                      onClick={resetRigForm}
+                      className="text-xs font-label uppercase tracking-wider text-on-surface-muted hover:text-on-surface cursor-pointer"
+                    >
+                      Batal Edit
+                    </button>
+                  )}
+                </div>
+
+                {/* Upload Foto Rig */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-md bg-surface-deep border border-outline">
+                  <div className="relative w-32 aspect-video rounded overflow-hidden border border-outline-strong bg-surface shrink-0 flex items-center justify-center">
+                    {rigPhotoUrl ? (
+                      <>
+                        <Image
+                          src={rigPhotoUrl}
+                          alt="Preview foto rig"
+                          fill
+                          sizes="128px"
+                          unoptimized={
+                            rigPhotoUrl.startsWith("http") ||
+                            rigPhotoUrl.startsWith("blob:")
+                          }
+                          className="object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setRigPhotoUrl("")}
+                          aria-label="Hapus foto rig"
+                          className="absolute top-1 right-1 p-0.5 rounded-full bg-black/75 text-white hover:bg-primary cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <ImagePlus className="w-6 h-6 text-on-surface-muted/50" />
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-1.5 min-w-0">
+                    <span className="font-label text-label-sm uppercase text-on-surface-muted">
+                      Foto Rig (Opsional — Auto Compress WebP)
+                    </span>
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-strong hover:border-secondary text-on-surface font-label text-label-sm uppercase tracking-wider w-fit cursor-pointer transition-colors">
+                      {uploadingRigPhoto ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Camera className="w-3.5 h-3.5" />
+                      )}
+                      {uploadingRigPhoto
+                        ? "Mengunggah..."
+                        : rigPhotoUrl
+                        ? "Ganti Foto"
+                        : "Upload Foto Rig"}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={handleRigPhotoChange}
+                        disabled={uploadingRigPhoto}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                   <div className="flex flex-col gap-1">
                     <label
@@ -952,9 +1205,11 @@ export default function MemberProfileSettingsPage() {
                   </div>
                   <button
                     type="submit"
-                    className="px-4 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer"
+                    disabled={savingRig || uploadingRigPhoto}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer"
                   >
-                    + Tambah Rig
+                    {savingRig && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {editingRigId ? "Simpan Perubahan" : "+ Tambah Rig"}
                   </button>
                 </div>
               </form>
