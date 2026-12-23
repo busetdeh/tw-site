@@ -21,7 +21,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { uploadStorageImage } from "@/lib/supabase/storage";
 import { cn } from "@/lib/utils";
 import type { ManualBankAccount, PaymentSettings } from "@/types/database";
 
@@ -46,6 +46,7 @@ export default function AdminPaymentSettingsPage() {
   const [qrisEnabled, setQrisEnabled] = useState(true);
   const [qrisLabel, setQrisLabel] = useState("QRIS Throttle Warriors");
   const [qrisImageUrl, setQrisImageUrl] = useState("");
+  const [savedQrisImageUrl, setSavedQrisImageUrl] = useState("");
   const [qrisInstructions, setQrisInstructions] = useState(
     DEFAULT_QRIS_INSTRUCTIONS
   );
@@ -90,7 +91,9 @@ export default function AdminPaymentSettingsPage() {
         const s = data as PaymentSettings;
         setQrisEnabled(Boolean(s.qris_enabled));
         setQrisLabel(s.qris_label || "QRIS Throttle Warriors");
-        setQrisImageUrl(s.qris_image_url || "");
+        const initialQrisUrl = s.qris_image_url || "";
+        setQrisImageUrl(initialQrisUrl);
+        setSavedQrisImageUrl(initialQrisUrl);
         setQrisInstructions(s.qris_instructions || DEFAULT_QRIS_INSTRUCTIONS);
         setManualEnabled(Boolean(s.manual_transfer_enabled));
         setAccounts(
@@ -113,10 +116,24 @@ export default function AdminPaymentSettingsPage() {
     fetchSettings();
   }, [fetchSettings]);
 
+  const cleanupR2QrisImage = async (imageUrl: string) => {
+    if (!imageUrl || !imageUrl.startsWith("http")) return;
+    await fetch("/api/admin/payments/qris", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageUrl }),
+    }).catch(() => null);
+  };
+
   const handleUploadQris = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !user) return;
+
+    if (!isAdmin) {
+      setErrorMsg("Hanya admin yang dapat mengunggah gambar QRIS.");
+      return;
+    }
 
     if (!supabaseReady || !usingLiveData) {
       setQrisImageUrl(URL.createObjectURL(file));
@@ -124,19 +141,27 @@ export default function AdminPaymentSettingsPage() {
       return;
     }
 
+    const previousUnsavedUrl =
+      qrisImageUrl && qrisImageUrl !== savedQrisImageUrl ? qrisImageUrl : "";
+
     setUploadingQr(true);
     setErrorMsg(null);
     try {
-      const { publicUrl } = await uploadUserImage("gallery", user.id, file, {
+      const { publicUrl } = await uploadStorageImage("payments", "qris", file, {
         maxWidth: 1000,
         maxHeight: 1000,
         quality: 0.9,
       });
       setQrisImageUrl(publicUrl);
-      showToast("Gambar QRIS berhasil diunggah");
+      if (previousUnsavedUrl && previousUnsavedUrl !== publicUrl) {
+        await cleanupR2QrisImage(previousUnsavedUrl);
+      }
+      showToast("Gambar QRIS berhasil diunggah ke Cloudflare R2 — klik Simpan");
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Gagal mengunggah gambar QRIS."
+        err instanceof Error
+          ? err.message
+          : "Gagal mengunggah gambar QRIS ke Cloudflare R2."
       );
     } finally {
       setUploadingQr(false);
@@ -175,6 +200,9 @@ export default function AdminPaymentSettingsPage() {
       return;
     }
 
+    const nextQrisUrl = qrisImageUrl.trim();
+    const oldQrisUrl = savedQrisImageUrl.trim();
+
     setSaving(true);
     setErrorMsg(null);
     try {
@@ -183,7 +211,7 @@ export default function AdminPaymentSettingsPage() {
         id: "global",
         qris_enabled: qrisEnabled,
         qris_label: qrisLabel.trim() || "QRIS Throttle Warriors",
-        qris_image_url: qrisImageUrl.trim() || null,
+        qris_image_url: nextQrisUrl || null,
         qris_instructions:
           qrisInstructions.trim() || DEFAULT_QRIS_INSTRUCTIONS,
         manual_transfer_enabled: manualEnabled,
@@ -196,6 +224,10 @@ export default function AdminPaymentSettingsPage() {
       });
 
       if (error) throw error;
+      setSavedQrisImageUrl(nextQrisUrl);
+      if (oldQrisUrl && oldQrisUrl !== nextQrisUrl) {
+        await cleanupR2QrisImage(oldQrisUrl);
+      }
       showToast("Pengaturan QRIS & Transfer Manual tersimpan!");
     } catch (err) {
       setErrorMsg(
@@ -359,6 +391,9 @@ export default function AdminPaymentSettingsPage() {
                   className="sr-only"
                 />
               </label>
+              <p className="text-[11px] text-on-surface-muted max-w-[220px]">
+                Upload disimpan ke Cloudflare R2 (<code className="font-mono">payments/qris</code>).
+              </p>
             </div>
 
             <div className="md:col-span-8 flex flex-col gap-4">

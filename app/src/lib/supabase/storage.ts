@@ -4,7 +4,8 @@ export type StorageBucket =
   | "products"
   | "gallery"
   | "community"
-  | "payout-proofs";
+  | "payout-proofs"
+  | "payments";
 
 export interface CompressOptions {
   /** Lebar maksimum gambar dalam piksel (default: 1280) */
@@ -144,7 +145,7 @@ export async function uploadStorageImage(
  * Upload gambar milik user ke folder `{userId}/...` agar lolos kebijakan RLS Storage.
  */
 export async function uploadUserImage(
-  bucket: Exclude<StorageBucket, "payout-proofs">,
+  bucket: Exclude<StorageBucket, "payout-proofs" | "payments">,
   userId: string,
   file: File,
   options?: CompressOptions

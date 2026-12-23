@@ -12,6 +12,7 @@ const ALLOWED_BUCKETS = new Set([
   "gallery",
   "community",
   "payout-proofs",
+  "payments",
 ]);
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -95,9 +96,11 @@ export async function POST(req: Request) {
     );
   }
 
-  // Enforce admin-only access for payout proofs & safe folder scoping for regular members
+  // Enforce admin-only access for payout proofs & payment assets, and safe folder scoping for regular members
+  const isAdminOnlyBucket =
+    rawBucket === "payout-proofs" || rawBucket === "payments";
   let isAdmin = false;
-  if (rawBucket === "payout-proofs" || rawFolder !== user.id) {
+  if (isAdminOnlyBucket || rawFolder !== user.id) {
     const { data: profileData } = await supabase
       .from("profiles")
       .select("role")
@@ -106,9 +109,14 @@ export async function POST(req: Request) {
     isAdmin = (profileData as { role?: string } | null)?.role === "admin";
   }
 
-  if (rawBucket === "payout-proofs" && !isAdmin) {
+  if (isAdminOnlyBucket && !isAdmin) {
     return NextResponse.json(
-      { error: "Hanya admin yang dapat mengunggah bukti payout." },
+      {
+        error:
+          rawBucket === "payments"
+            ? "Hanya admin yang dapat mengunggah gambar pembayaran QRIS."
+            : "Hanya admin yang dapat mengunggah bukti payout.",
+      },
       { status: 403 }
     );
   }
