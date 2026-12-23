@@ -34,8 +34,21 @@ set role = 'admin', is_seller_verified = true
 where callsign = 'callsign_kamu';
 ```
 
-## 5. Optimasi Storage Gratis
-Gunakan helper `uploadUserImage()` di `src/lib/supabase/storage.ts` agar setiap gambar otomatis dikompres ke **WebP** (maks. `1280px`) di browser sebelum diunggah.
+## 5. Setup Cloudflare R2 untuk Gambar
+Semua gambar dinamis aplikasi diunggah ke Cloudflare R2 melalui endpoint server `/api/upload`. Supabase Storage tidak dipakai sebagai fallback.
+
+1. Buat **R2 API Token** di Cloudflare Dashboard dengan izin object read/write untuk bucket yang digunakan.
+2. Isi variabel berikut di `.env.local`:
+   ```env
+   R2_ACCOUNT_ID=...
+   R2_ACCESS_KEY_ID=...
+   R2_SECRET_ACCESS_KEY=...
+   R2_BUCKET_NAME=...
+   R2_PUBLIC_URL=https://media.domain-kamu.com
+   ```
+3. Pastikan bucket memiliki custom domain atau public `r2.dev` URL yang sama dengan `R2_PUBLIC_URL` agar gambar dapat ditampilkan di browser.
+
+Gunakan helper `uploadUserImage()` di `src/lib/supabase/storage.ts`. Gambar otomatis dikompres ke **WebP** (maks. `1280px`) di browser sebelum dikirim ke R2. Jika konfigurasi R2 belum lengkap, upload akan gagal dengan pesan yang jelas dan tidak menyimpan gambar ke Supabase Storage.
 
 ## 6. News & Events Blog
 

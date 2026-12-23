@@ -30,7 +30,7 @@ function sanitizeSegment(input: string): string {
 export async function POST(req: Request) {
   if (!isR2Configured()) {
     return NextResponse.json(
-      { error: "Cloudflare R2 belum dikonfigurasi.", fallback: true },
+      { error: "Cloudflare R2 belum dikonfigurasi." },
       { status: 503 }
     );
   }

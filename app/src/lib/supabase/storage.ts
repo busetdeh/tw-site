@@ -1,5 +1,3 @@
-import { createClient } from "./client";
-
 export type StorageBucket =
   | "avatars"
   | "rigs"
@@ -102,7 +100,7 @@ export async function compressImageToWebP(
 
 /**
  * Upload gambar ke Cloudflare R2 lewat `/api/upload` (dengan kompresi WebP otomatis di browser).
- * Jika Cloudflare R2 belum dikonfigurasi (status 503 fallback), otomatis fallback ke Supabase Storage.
+ * R2 wajib dikonfigurasi; Supabase Storage tidak digunakan sebagai fallback.
  */
 export async function uploadStorageImage(
   bucket: StorageBucket,
@@ -135,31 +133,11 @@ export async function uploadStorageImage(
 
     const errJson = (await res.json().catch(() => null)) as {
       error?: string;
-      fallback?: boolean;
     } | null;
-
-    // Jika bukan karena R2 belum dikonfigurasi, lempar error asli
-    if (!errJson?.fallback) {
-      throw new Error(errJson?.error || "Gagal mengunggah gambar.");
-    }
+    throw new Error(errJson?.error || "Gagal mengunggah gambar ke Cloudflare R2.");
   }
 
-  // 2. Fallback otomatis ke Supabase Storage jika env R2 belum diset
-  const supabase = createClient();
-  const safeName = compressedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const path = `${folder}/${Date.now()}-${safeName}`;
-
-  const { error } = await supabase.storage
-    .from(bucket)
-    .upload(path, compressedFile, {
-      contentType: compressedFile.type,
-      upsert: options?.upsert ?? false,
-    });
-
-  if (error) throw error;
-
-  const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-  return { path, publicUrl: data.publicUrl, compressedFile };
+  throw new Error("Upload gambar hanya tersedia melalui Cloudflare R2.");
 }
 
 /**
