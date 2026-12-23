@@ -91,6 +91,12 @@ export async function POST(request: Request) {
     const paymentMethod = ["qris", "va", "ewallet"].includes(body.paymentMethod)
       ? String(body.paymentMethod)
       : "qris";
+    const rawProofUrl =
+      typeof body.paymentProofUrl === "string"
+        ? body.paymentProofUrl.trim()
+        : "";
+    const paymentProofUrl =
+      rawProofUrl && /^https?:\/\//i.test(rawProofUrl) ? rawProofUrl : null;
 
     const shippingAddress = {
       full_name: String(body.fullName || "").trim(),
@@ -242,6 +248,7 @@ export async function POST(request: Request) {
         shipping_address: shippingAddress,
         payment_gateway: null,
         payment_method: paymentMethod,
+        payment_ref: paymentProofUrl,
       })
       .select("id, order_number")
       .single();

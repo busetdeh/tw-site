@@ -12,6 +12,7 @@ const ALLOWED_BUCKETS = new Set([
   "gallery",
   "community",
   "payout-proofs",
+  "payment-proofs",
   "payments",
 ]);
 

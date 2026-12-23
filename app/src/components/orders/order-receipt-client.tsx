@@ -31,6 +31,7 @@ import type {
 interface OrderReceiptClientProps {
   orderNumber: string;
   paymentMethod?: string;
+  submitted?: boolean;
 }
 
 interface LiveOrderItemCard {
@@ -65,6 +66,7 @@ interface LiveReceiptData {
   createdAt: string;
   paymentStatus: string;
   paymentMethod: string;
+  paymentRef: string | null;
   subtotal: number;
   shippingTotal: number;
   depositTotal: number;
@@ -141,6 +143,7 @@ const PAYMENT_STATUS_LABEL: Record<string, { label: string; className: string }>
 export function OrderReceiptClient({
   orderNumber,
   paymentMethod,
+  submitted = false,
 }: OrderReceiptClientProps) {
   const { user } = useAuth();
   const [copied, setCopied] = useState(false);
@@ -295,6 +298,7 @@ export function OrderReceiptClient({
           }),
           paymentStatus: order.payment_status,
           paymentMethod: order.payment_method || paymentMethod || "qris",
+          paymentRef: order.payment_ref || null,
           subtotal: order.subtotal,
           shippingTotal: order.shipping_total,
           depositTotal: order.deposit_total,
@@ -318,9 +322,20 @@ export function OrderReceiptClient({
   const displayRef = `#${(liveData?.orderNumber ?? orderNumber).replace(/^#/, "")}`;
   const methodKey = (liveData?.paymentMethod ?? paymentMethod ?? "va").toLowerCase();
   const methodLabel = METHOD_LABELS[methodKey] || methodKey.toUpperCase();
-  const statusInfo =
-    PAYMENT_STATUS_LABEL[liveData?.paymentStatus ?? "paid"] ??
-    PAYMENT_STATUS_LABEL.pending;
+  const proofImageUrl =
+    liveData?.paymentRef && /^https?:\/\//i.test(liveData.paymentRef)
+      ? liveData.paymentRef
+      : null;
+  const showSubmittedNotice =
+    Boolean(submitted || proofImageUrl) &&
+    (liveData?.paymentStatus ?? "pending") === "pending";
+  const statusInfo = showSubmittedNotice
+    ? {
+        label: "MENUNGGU VALIDASI",
+        className: "bg-emerald-500/20 border border-emerald-500/40 text-emerald-300",
+      }
+    : PAYMENT_STATUS_LABEL[liveData?.paymentStatus ?? "paid"] ??
+      PAYMENT_STATUS_LABEL.pending;
   const items = liveData ? liveData.items : DEMO_ITEMS;
   const bookings = liveData ? liveData.rentals : DEMO_BOOKINGS;
   const subtotal = liveData
@@ -411,6 +426,50 @@ export function OrderReceiptClient({
           </div>
         </div>
       </div>
+
+      {/* Confirmation Banner & Proof of Transaction */}
+      {showSubmittedNotice && (
+        <section className="rounded-lg bg-emerald-500/10 border border-emerald-500/40 p-6 flex flex-col gap-5">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="flex flex-col gap-1">
+              <h2 className="font-headline text-headline-sm text-on-surface">
+                Terima Kasih {liveData ? liveData.buyerName : "Pilot"}, Pembayaran Sedang Diproses dan akan divalidasi oleh admin secepatnya.
+              </h2>
+              <p className="text-xs text-on-surface-muted">
+                Nomor Order <span className="font-semibold text-on-surface tabular-nums">{displayRef}</span> • Total{" "}
+                <span className="font-semibold text-on-surface tabular-nums">{formatRupiah(grandTotal)}</span>
+              </p>
+            </div>
+          </div>
+
+          {proofImageUrl && (
+            <div className="flex flex-col gap-2.5 border-t border-emerald-500/25 pt-4">
+              <span className="font-label text-label-sm uppercase tracking-wider text-emerald-300">
+                Bukti Transaksi
+              </span>
+              <a
+                href={proofImageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="relative block w-full max-w-sm aspect-[4/3] rounded-md overflow-hidden border border-outline-strong bg-surface-deep hover:border-emerald-400 transition-colors"
+              >
+                <Image
+                  src={proofImageUrl}
+                  alt={`Bukti transaksi ${displayRef}`}
+                  fill
+                  sizes="384px"
+                  unoptimized
+                  className="object-contain"
+                />
+              </a>
+              <span className="text-[11px] text-on-surface-muted">
+                Klik gambar untuk melihat ukuran penuh.
+              </span>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Main Content */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

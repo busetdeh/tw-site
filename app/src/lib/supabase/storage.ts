@@ -5,6 +5,7 @@ export type StorageBucket =
   | "gallery"
   | "community"
   | "payout-proofs"
+  | "payment-proofs"
   | "payments";
 
 export interface CompressOptions {

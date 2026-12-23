@@ -19,6 +19,8 @@ import {
   ShieldCheck,
   ShoppingBag,
   Trash2,
+  Upload,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useCart, type CartItem } from "@/components/layout/cart-context";
@@ -26,6 +28,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { uploadUserImage } from "@/lib/supabase/storage";
 import type { PaymentSettings } from "@/types/database";
 import { formatRupiah } from "@/lib/utils";
 
@@ -108,6 +111,8 @@ export default function CheckoutPage() {
   const [copiedAccId, setCopiedAccId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [proofError, setProofError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
@@ -928,57 +933,20 @@ export default function CheckoutPage() {
               <button
                 type="button"
                 disabled={submitting}
-                onClick={async () => {
+                onClick={() => {
                   setErrorMsg(null);
-                  setSubmitting(true);
-                  try {
-                    const courierPayload: Record<string, { label: string; cost: number }> = {};
-                    for (const group of sellerGroups) {
-                      const chosen =
-                        selectedCouriers[group.seller] ??
-                        ratesBySeller[group.seller]?.options?.[0] ??
-                        FALLBACK_COURIER_OPTIONS[0];
-                      courierPayload[group.seller] = {
-                        label: chosen.label,
-                        cost: chosen.cost,
-                      };
-                    }
-
-                    const res = await fetch("/api/checkout", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        items,
-                        paymentMethod,
-                        fullName,
-                        whatsapp,
-                        email,
-                        address,
-                        city,
-                        postalCode,
-                        destinationId,
-                        sellerCouriers: courierPayload,
-                        rentalHandovers,
-                      }),
-                    });
-
-                    const json = await res.json();
-                    if (!res.ok) {
-                      setErrorMsg(json.error || "Checkout gagal diproses.");
-                      return;
-                    }
-
-                    clearCart();
-                    router.push(
-                      `/orders/status/${encodeURIComponent(json.orderNumber)}?method=${paymentMethod}`
-                    );
-                  } catch (err) {
+                  setProofError(null);
+                  if (!user) {
                     setErrorMsg(
-                      err instanceof Error ? err.message : "Gagal menghubungi server."
+                      "Silakan login terlebih dahulu untuk menyelesaikan checkout."
                     );
-                  } finally {
-                    setSubmitting(false);
+                    return;
                   }
+                  if (!fullName.trim() || !whatsapp.trim()) {
+                    setErrorMsg("Nama lengkap dan nomor WhatsApp wajib diisi.");
+                    return;
+                  }
+                  setShowPaymentModal(true);
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors cursor-pointer"
               >
@@ -998,6 +966,253 @@ export default function CheckoutPage() {
           </div>
         )}
       </main>
+
+      {/* Compact Payment Instructions & Proof Upload Modal */}
+      {showPaymentModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="payment-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-lg bg-surface-container border border-outline-strong shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-outline">
+              <div className="flex items-center gap-2 min-w-0">
+                {paymentMethod === "qris" ? (
+                  <QrCode className="w-5 h-5 text-primary shrink-0" />
+                ) : (
+                  <Building2 className="w-5 h-5 text-primary shrink-0" />
+                )}
+                <h2
+                  id="payment-modal-title"
+                  className="font-headline text-base uppercase text-on-surface truncate"
+                >
+                  {paymentMethod === "qris"
+                    ? "Pembayaran QRIS"
+                    : "Transfer Manual"}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setShowPaymentModal(false)}
+                aria-label="Tutup popup pembayaran"
+                className="p-1.5 rounded border border-outline hover:border-outline-strong text-on-surface-muted hover:text-on-surface disabled:opacity-40 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 flex flex-col gap-4 overflow-y-auto">
+              <div className="p-3 rounded-md bg-surface-deep border border-outline flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
+                  Total Tagihan
+                </span>
+                <span className="font-headline text-lg text-primary tabular-nums">
+                  {formatRupiah(grandTotal)}
+                </span>
+              </div>
+
+              {paymentMethod === "qris" ? (
+                <div className="flex flex-col items-center gap-3 text-center">
+                  {paymentSettings?.qris_image_url ? (
+                    <div className="relative w-52 h-52 rounded-md bg-white p-2 border border-outline-strong overflow-hidden">
+                      <Image
+                        src={paymentSettings.qris_image_url}
+                        alt={paymentSettings.qris_label || "QRIS"}
+                        fill
+                        sizes="208px"
+                        unoptimized={paymentSettings.qris_image_url.startsWith("http")}
+                        className="object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-40 h-40 rounded-md bg-surface-deep border border-outline flex items-center justify-center">
+                      <QrCode className="w-12 h-12 text-on-surface-muted/40" />
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-1">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-on-surface">
+                      {paymentSettings?.qris_label || "QRIS Throttle Warriors"}
+                    </p>
+                    <p className="text-xs text-on-surface-muted leading-5">
+                      {paymentSettings?.qris_instructions ||
+                        "Scan kode QRIS di atas sesuai total tagihan, lalu upload bukti transaksi di bawah."}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {paymentSettings?.manual_transfer_accounts?.length ? (
+                    paymentSettings.manual_transfer_accounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className="p-3 rounded-md bg-surface-deep border border-outline flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                            {acc.bank}
+                          </div>
+                          <div className="text-sm font-semibold text-on-surface tabular-nums truncate">
+                            {acc.account_number}
+                          </div>
+                          <div className="text-[11px] text-on-surface-muted truncate">
+                            a.n. {acc.account_holder}
+                          </div>
+                          {acc.notes && (
+                            <div className="text-[10px] text-on-surface-muted/80 truncate">
+                              {acc.notes}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard
+                              ?.writeText(acc.account_number)
+                              .catch(() => {});
+                            setCopiedAccId(acc.id);
+                            setTimeout(() => setCopiedAccId(null), 1800);
+                          }}
+                          aria-label={`Copy rekening ${acc.bank}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong hover:border-secondary text-[10px] font-semibold uppercase text-on-surface cursor-pointer shrink-0"
+                        >
+                          {copiedAccId === acc.id ? (
+                            <Check className="w-3 h-3 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          {copiedAccId === acc.id ? "Copied" : "Copy"}
+                        </button>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-on-surface-muted">
+                      Admin belum menambahkan rekening transfer manual.
+                    </p>
+                  )}
+                  <p className="text-xs text-on-surface-muted leading-5">
+                    {paymentSettings?.manual_transfer_instructions ||
+                      "Transfer sesuai total tagihan ke rekening resmi di atas, lalu upload bukti transaksi di bawah."}
+                  </p>
+                </div>
+              )}
+
+              {proofError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded bg-primary/15 border border-primary/50 text-xs text-primary"
+                >
+                  {proofError}
+                </div>
+              )}
+
+              <label
+                className={`w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                  submitting ? "opacity-60 pointer-events-none" : ""
+                }`}
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Mengunggah Bukti &amp; Memproses...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" />
+                    Upload Bukti Transaksi
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={submitting}
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file || !user) return;
+
+                    setProofError(null);
+                    setErrorMsg(null);
+                    setSubmitting(true);
+                    try {
+                      const { publicUrl } = await uploadUserImage(
+                        "payment-proofs",
+                        user.id,
+                        file,
+                        { maxWidth: 1280, maxHeight: 1280, quality: 0.88 }
+                      );
+
+                      const courierPayload: Record<
+                        string,
+                        { label: string; cost: number }
+                      > = {};
+                      for (const group of sellerGroups) {
+                        const chosen =
+                          selectedCouriers[group.seller] ??
+                          ratesBySeller[group.seller]?.options?.[0] ??
+                          FALLBACK_COURIER_OPTIONS[0];
+                        courierPayload[group.seller] = {
+                          label: chosen.label,
+                          cost: chosen.cost,
+                        };
+                      }
+
+                      const res = await fetch("/api/checkout", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          items,
+                          paymentMethod,
+                          paymentProofUrl: publicUrl,
+                          fullName,
+                          whatsapp,
+                          email,
+                          address,
+                          city,
+                          postalCode,
+                          destinationId,
+                          sellerCouriers: courierPayload,
+                          rentalHandovers,
+                        }),
+                      });
+
+                      const json = await res.json();
+                      if (!res.ok) {
+                        setProofError(
+                          json.error || "Checkout gagal diproses."
+                        );
+                        return;
+                      }
+
+                      clearCart();
+                      setShowPaymentModal(false);
+                      router.push(
+                        `/orders/status/${encodeURIComponent(
+                          json.orderNumber
+                        )}?method=${paymentMethod}&submitted=1`
+                      );
+                    } catch (err) {
+                      setProofError(
+                        err instanceof Error
+                          ? err.message
+                          : "Gagal mengunggah bukti transaksi."
+                      );
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                />
+              </label>
+
+              <p className="text-[11px] text-center text-on-surface-muted">
+                Format PNG, JPG, atau WebP. Setelah diunggah, pesanan langsung masuk untuk divalidasi admin.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>
