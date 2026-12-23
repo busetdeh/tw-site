@@ -301,3 +301,28 @@ export interface SiteSettings {
   updated_by: string | null;
   updated_at: string;
 }
+
+export type CommunityTag =
+  | "general"
+  | "freestyle"
+  | "race"
+  | "repair"
+  | "flyday"
+  | "wtb";
+
+export type CommunityModerationStatus = "active" | "warning" | "removed";
+
+export interface CommunityPost {
+  id: string;
+  author_id: string;
+  parent_id: string | null;
+  content: string;
+  tag: CommunityTag;
+  images: string[];
+  moderation_status: CommunityModerationStatus;
+  moderation_note: string | null;
+  moderated_by: string | null;
+  moderated_at: string | null;
+  created_at: string;
+  updated_at: string;
+}

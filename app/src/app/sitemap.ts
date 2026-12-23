@@ -6,6 +6,7 @@ const SITE_URL =
 export default function sitemap(): MetadataRoute.Sitemap {
   const routes = [
     "",
+    "/community",
     "/pilots",
     "/fly-spots",
     "/gallery",

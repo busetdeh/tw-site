@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { useCart } from "@/components/layout/cart-context";
 
 const NAV_LINKS = [
+  { label: "Community", href: "/community" },
   { label: "Pilots", href: "/pilots" },
   { label: "Fly Spots", href: "/fly-spots" },
   { label: "Gallery", href: "/gallery" },
