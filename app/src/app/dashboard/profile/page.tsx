@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -64,6 +64,7 @@ function SearchableLocationSelect({
 }: SearchableLocationSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value);
+  const containerRef = useRef<HTMLDivElement>(null);
   const filtered = options.filter((option) =>
     option.name.toLowerCase().includes(query.toLowerCase())
   );
@@ -72,8 +73,19 @@ function SearchableLocationSelect({
     setQuery(value);
   }, [value]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [open]);
+
   return (
-    <div className="flex flex-col gap-1 relative">
+    <div ref={containerRef} className="flex flex-col gap-1 relative">
       <label
         htmlFor={id}
         className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
@@ -98,34 +110,26 @@ function SearchableLocationSelect({
         <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-muted pointer-events-none" />
       </div>
       {open && !disabled && (
-        <>
-          <button
-            type="button"
-            aria-label={`Tutup pilihan ${label}`}
-            className="fixed inset-0 z-10 cursor-default"
-            onClick={() => setOpen(false)}
-          />
-          <div className="absolute z-20 top-full left-0 right-0 mt-1 max-h-56 overflow-auto rounded border border-outline bg-surface-deep shadow-xl">
-            {filtered.length === 0 ? (
-              <p className="px-3 py-2 text-xs text-on-surface-muted">Data tidak ditemukan.</p>
-            ) : (
-              filtered.slice(0, 80).map((option) => (
-                <button
-                  key={String(option.id)}
-                  type="button"
-                  onClick={() => {
-                    onChange(option);
-                    setQuery(option.name);
-                    setOpen(false);
-                  }}
-                  className="w-full text-left px-3 py-2 border-b border-outline last:border-0 hover:bg-surface-container-high text-sm text-on-surface cursor-pointer"
-                >
-                  {option.name}
-                </button>
-              ))
-            )}
-          </div>
-        </>
+        <div className="absolute z-20 top-full left-0 right-0 mt-1 max-h-56 overflow-auto rounded border border-outline bg-surface-deep shadow-xl">
+          {filtered.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-on-surface-muted">Data tidak ditemukan.</p>
+          ) : (
+            filtered.slice(0, 80).map((option) => (
+              <button
+                key={String(option.id)}
+                type="button"
+                onClick={() => {
+                  onChange(option);
+                  setQuery(option.name);
+                  setOpen(false);
+                }}
+                className="w-full text-left px-3 py-2 border-b border-outline last:border-0 hover:bg-surface-container-high text-sm text-on-surface cursor-pointer"
+              >
+                {option.name}
+              </button>
+            ))
+          )}
+        </div>
       )}
     </div>
   );
