@@ -57,7 +57,14 @@ export function PilotProfileTabs({
                 className="rounded-md bg-surface-container border border-outline overflow-hidden flex flex-col"
               >
                 <div className="relative aspect-video bg-surface-deep border-b border-outline">
-                  <Image src={rig.image} alt={rig.name} fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" />
+                  <Image
+                    src={rig.image}
+                    alt={rig.name}
+                    fill
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                    unoptimized={rig.image.startsWith("http")}
+                    className="object-cover"
+                  />
                   <span className="absolute top-3 left-3 px-2 py-1 rounded-sm bg-secondary text-on-secondary text-xs font-semibold uppercase">
                     {rig.category}
                   </span>
@@ -92,7 +99,14 @@ export function PilotProfileTabs({
               className="rounded-md bg-surface-container border border-outline hover:border-secondary overflow-hidden flex flex-col transition-colors"
             >
               <div className="relative aspect-square bg-surface-deep border-b border-outline">
-                <Image src={item.image} alt={item.title} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover" />
+                <Image
+                  src={item.image}
+                  alt={item.title}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 33vw"
+                  unoptimized={item.image.startsWith("http")}
+                  className="object-cover"
+                />
                 <span className="absolute top-3 left-3 px-2 py-0.5 rounded-sm bg-tertiary border border-outline-strong text-xs font-semibold uppercase">
                   {item.condition}
                 </span>
