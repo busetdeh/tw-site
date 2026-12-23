@@ -967,7 +967,7 @@ export function CommunityFeedClient() {
       {/* Left Sidebar */}
       <aside
         aria-label="Filter dan statistik community feed"
-        className="lg:col-span-3 flex flex-col gap-4 lg:sticky lg:top-24"
+        className="order-2 lg:order-1 lg:col-span-3 flex flex-col gap-4 lg:sticky lg:top-24"
       >
         {/* Feed Discovery */}
         <nav className="bg-surface-container border border-outline rounded-lg p-3 flex flex-col gap-1">
@@ -1092,7 +1092,7 @@ export function CommunityFeedClient() {
       </aside>
 
       {/* Main Feed Column */}
-      <div className="lg:col-span-9 min-w-0 max-w-3xl w-full flex flex-col gap-6">
+      <div className="order-1 lg:order-2 lg:col-span-9 min-w-0 max-w-3xl w-full flex flex-col gap-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-outline pb-5">
         <div className="flex flex-col gap-1">
