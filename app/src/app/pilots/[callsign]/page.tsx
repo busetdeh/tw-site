@@ -46,8 +46,12 @@ async function loadPilotData(
           image: r.photo_url || "/images/pilot-profile/image_2.png",
           specs: [
             { label: "Frame", value: r.frame || r.name },
-            { label: "Motors", value: r.motors || "-" },
-            { label: "VTX / Summary", value: r.vtx_system || r.specs_summary || "-" },
+            { label: "Motor", value: r.motors || "-" },
+            { label: "VTX", value: r.vtx_system || "-" },
+            { label: "RX", value: r.rx_system || "-" },
+            ...(r.specs_summary
+              ? [{ label: "Short Desc", value: r.specs_summary }]
+              : []),
           ],
         }));
 

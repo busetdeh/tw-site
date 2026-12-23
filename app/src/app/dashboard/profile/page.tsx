@@ -24,7 +24,11 @@ interface DisplayRig {
   id: string;
   name: string;
   classLabel: string;
-  specs: string;
+  motor?: string;
+  vtx?: string;
+  rx?: string;
+  shortDesc?: string;
+  specs?: string;
   isPrimary?: boolean;
 }
 
@@ -49,20 +53,29 @@ const DEMO_RIGS: DisplayRig[] = [
     id: "rig-1",
     name: 'ImpulseRC Apex 5" Freestyle',
     classLabel: "PRIMARY",
-    specs: "6S 1950KV • DJI O3 Air Unit • ELRS 2.4GHz • 685g AUW",
+    motor: "6S 1950KV",
+    vtx: "DJI O3 Air Unit",
+    rx: "ELRS 2.4GHz",
+    shortDesc: "Daily bando freestyle build • 685g AUW.",
     isPrimary: true,
   },
   {
     id: "rig-2",
     name: 'Five33 Switchback Pro 5"',
     classLabel: "RACE SPEC",
-    specs: "6S 1950KV • HDZero Race V2 • ELRS 2.4GHz • 520g AUW",
+    motor: "6S 1950KV",
+    vtx: "HDZero Race V2",
+    rx: "ELRS 2.4GHz",
+    shortDesc: "TW Spec Class race rig • 520g AUW.",
   },
   {
     id: "rig-3",
     name: "GEPRC CineLog35 V2",
     classLabel: "CINEWHOOP",
-    specs: "4S 2150KV • DJI O3 Air Unit • Crossfire • 410g AUW",
+    motor: "4S 2150KV",
+    vtx: "DJI O3 Air Unit",
+    rx: "TBS Crossfire",
+    shortDesc: "Indoor & proximity cinewhoop • 410g AUW.",
   },
 ];
 
@@ -101,7 +114,10 @@ export default function MemberProfileSettingsPage() {
   const [rigs, setRigs] = useState<DisplayRig[]>(DEMO_RIGS);
   const [rigName, setRigName] = useState("");
   const [rigClass, setRigClass] = useState("FREESTYLE");
-  const [rigSpecs, setRigSpecs] = useState("");
+  const [rigMotor, setRigMotor] = useState("");
+  const [rigVtx, setRigVtx] = useState("");
+  const [rigRx, setRigRx] = useState("");
+  const [rigShortDesc, setRigShortDesc] = useState("");
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -136,10 +152,10 @@ export default function MemberProfileSettingsPage() {
             id: r.id,
             name: r.name,
             classLabel: r.category.toUpperCase(),
-            specs:
-              r.specs_summary ||
-              [r.motors, r.vtx_system, r.fc_esc].filter(Boolean).join(" • ") ||
-              "-",
+            motor: r.motors || undefined,
+            vtx: r.vtx_system || undefined,
+            rx: r.rx_system || undefined,
+            shortDesc: r.specs_summary || undefined,
             isPrimary: r.is_primary,
           }))
         );
@@ -249,33 +265,70 @@ export default function MemberProfileSettingsPage() {
   const handleAddRig = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = rigName.trim();
-    const specs = rigSpecs.trim();
-    if (!name || !specs) return;
+    const motor = rigMotor.trim();
+    const vtx = rigVtx.trim();
+    const rx = rigRx.trim();
+    const shortDesc = rigShortDesc.trim();
+    if (!name || (!motor && !vtx && !rx)) return;
+
+    const resetRigForm = () => {
+      setRigName("");
+      setRigMotor("");
+      setRigVtx("");
+      setRigRx("");
+      setRigShortDesc("");
+    };
 
     if (!user || !isSupabaseConfigured()) {
       setRigs((prev) => [
         ...prev,
-        { id: `rig-${Date.now()}`, name, classLabel: rigClass, specs },
+        {
+          id: `rig-${Date.now()}`,
+          name,
+          classLabel: rigClass,
+          motor: motor || undefined,
+          vtx: vtx || undefined,
+          rx: rx || undefined,
+          shortDesc: shortDesc || undefined,
+        },
       ]);
-      setRigName("");
-      setRigSpecs("");
+      resetRigForm();
       showToast("Rig FPV Ditambahkan (Demo)");
       return;
     }
 
     try {
       const supabase = createClient();
-      const { data, error } = await supabase
+      const basePayload = {
+        pilot_id: user.id,
+        name,
+        category: rigClass,
+        motors: motor || null,
+        vtx_system: vtx || null,
+        specs_summary: shortDesc || null,
+        is_primary: rigs.length === 0,
+      };
+
+      let { data, error } = await supabase
         .from("pilot_rigs")
-        .insert({
-          pilot_id: user.id,
-          name,
-          category: rigClass,
-          specs_summary: specs,
-          is_primary: rigs.length === 0,
-        })
+        .insert({ ...basePayload, rx_system: rx || null })
         .select("*")
         .single();
+
+      // Fallback gracefully if migration 20261223_pilot_rigs_rx_system.sql hasn't been run yet
+      if (error && error.message.toLowerCase().includes("rx_system")) {
+        const retryDesc = [shortDesc, rx ? `RX: ${rx}` : ""]
+          .filter(Boolean)
+          .join(" • ");
+        const retry = await supabase
+          .from("pilot_rigs")
+          .insert({ ...basePayload, specs_summary: retryDesc || null })
+          .select("*")
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (error) throw error;
 
       const created = data as PilotRig;
@@ -284,13 +337,15 @@ export default function MemberProfileSettingsPage() {
           id: created.id,
           name: created.name,
           classLabel: created.category.toUpperCase(),
-          specs: created.specs_summary || specs,
+          motor: created.motors || motor || undefined,
+          vtx: created.vtx_system || vtx || undefined,
+          rx: created.rx_system || rx || undefined,
+          shortDesc: created.specs_summary || shortDesc || undefined,
           isPrimary: created.is_primary,
         },
         ...prev,
       ]);
-      setRigName("");
-      setRigSpecs("");
+      resetRigForm();
       showToast("Rig FPV Tersimpan");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Gagal menambah rig.");
@@ -744,9 +799,33 @@ export default function MemberProfileSettingsPage() {
                             {rig.classLabel}
                           </span>
                         </div>
-                        <p className="font-body text-body-sm text-on-surface-muted tabular-nums">
-                          {rig.specs}
-                        </p>
+                        {(rig.motor || rig.vtx || rig.rx) && (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {rig.motor && (
+                              <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs tabular-nums">
+                                <span className="text-on-surface font-medium">Motor:</span>{" "}
+                                {rig.motor}
+                              </span>
+                            )}
+                            {rig.vtx && (
+                              <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs">
+                                <span className="text-on-surface font-medium">VTX:</span>{" "}
+                                {rig.vtx}
+                              </span>
+                            )}
+                            {rig.rx && (
+                              <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline text-on-surface-muted font-body text-xs">
+                                <span className="text-on-surface font-medium">RX:</span>{" "}
+                                {rig.rx}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {(rig.shortDesc || rig.specs) && (
+                          <p className="font-body text-body-sm text-on-surface-muted tabular-nums">
+                            {rig.shortDesc || rig.specs}
+                          </p>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -762,67 +841,122 @@ export default function MemberProfileSettingsPage() {
 
               <form
                 onSubmit={handleAddRig}
-                className="border-t border-outline pt-4 grid grid-cols-1 md:grid-cols-4 gap-2 items-end"
+                className="border-t border-outline pt-4 flex flex-col gap-3"
               >
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="rig-name"
-                    className="font-label text-label-sm uppercase text-on-surface-muted"
-                  >
-                    Nama Frame / Rig
-                  </label>
-                  <input
-                    id="rig-name"
-                    type="text"
-                    required
-                    value={rigName}
-                    onChange={(e) => setRigName(e.target.value)}
-                    placeholder="cth: TBS Source One V5"
-                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="rig-name"
+                      className="font-label text-label-sm uppercase text-on-surface-muted"
+                    >
+                      Nama Frame / Rig
+                    </label>
+                    <input
+                      id="rig-name"
+                      type="text"
+                      required
+                      value={rigName}
+                      onChange={(e) => setRigName(e.target.value)}
+                      placeholder="cth: TBS Source One V5"
+                      className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="rig-class"
+                      className="font-label text-label-sm uppercase text-on-surface-muted"
+                    >
+                      Kelas
+                    </label>
+                    <select
+                      id="rig-class"
+                      value={rigClass}
+                      onChange={(e) => setRigClass(e.target.value)}
+                      className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
+                    >
+                      <option value="FREESTYLE">5&quot; Freestyle</option>
+                      <option value="RACE SPEC">5&quot; Race Spec</option>
+                      <option value="CINEWHOOP">Cinewhoop</option>
+                      <option value="LONG RANGE">7&quot; Long Range</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="rig-motor"
+                      className="font-label text-label-sm uppercase text-on-surface-muted"
+                    >
+                      Motor
+                    </label>
+                    <input
+                      id="rig-motor"
+                      type="text"
+                      required
+                      value={rigMotor}
+                      onChange={(e) => setRigMotor(e.target.value)}
+                      placeholder="cth: 6S 1950KV"
+                      className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="rig-vtx"
+                      className="font-label text-label-sm uppercase text-on-surface-muted"
+                    >
+                      VTX
+                    </label>
+                    <input
+                      id="rig-vtx"
+                      type="text"
+                      required
+                      value={rigVtx}
+                      onChange={(e) => setRigVtx(e.target.value)}
+                      placeholder="cth: DJI O3 Air Unit"
+                      className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="rig-rx"
+                      className="font-label text-label-sm uppercase text-on-surface-muted"
+                    >
+                      RX
+                    </label>
+                    <input
+                      id="rig-rx"
+                      type="text"
+                      required
+                      value={rigRx}
+                      onChange={(e) => setRigRx(e.target.value)}
+                      placeholder="cth: ELRS 2.4GHz"
+                      className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="rig-class"
-                    className="font-label text-label-sm uppercase text-on-surface-muted"
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+                  <div className="md:col-span-3 flex flex-col gap-1">
+                    <label
+                      htmlFor="rig-short-desc"
+                      className="font-label text-label-sm uppercase text-on-surface-muted"
+                    >
+                      Short Desc
+                    </label>
+                    <input
+                      id="rig-short-desc"
+                      type="text"
+                      value={rigShortDesc}
+                      onChange={(e) => setRigShortDesc(e.target.value)}
+                      placeholder="Deskripsi singkat setup, bobot AUW, tuning, atau catatan rig..."
+                      className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer"
                   >
-                    Kelas
-                  </label>
-                  <select
-                    id="rig-class"
-                    value={rigClass}
-                    onChange={(e) => setRigClass(e.target.value)}
-                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
-                  >
-                    <option value="FREESTYLE">5&quot; Freestyle</option>
-                    <option value="RACE SPEC">5&quot; Race Spec</option>
-                    <option value="CINEWHOOP">Cinewhoop</option>
-                    <option value="LONG RANGE">7&quot; Long Range</option>
-                  </select>
+                    + Tambah Rig
+                  </button>
                 </div>
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="rig-specs"
-                    className="font-label text-label-sm uppercase text-on-surface-muted"
-                  >
-                    Motor / VTX / RX
-                  </label>
-                  <input
-                    id="rig-specs"
-                    type="text"
-                    required
-                    value={rigSpecs}
-                    onChange={(e) => setRigSpecs(e.target.value)}
-                    placeholder="6S 1950KV • O3 • ELRS"
-                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-sm px-3 py-2"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="px-4 py-2 min-h-[40px] rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md uppercase tracking-wider transition-colors cursor-pointer"
-                >
-                  + Tambah Rig
-                </button>
               </form>
             </section>
           </div>

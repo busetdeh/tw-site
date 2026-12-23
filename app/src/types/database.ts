@@ -56,6 +56,7 @@ export interface PilotRig {
   motors: string | null;
   fc_esc: string | null;
   vtx_system: string | null;
+  rx_system?: string | null;
   camera: string | null;
   specs_summary: string | null;
   photo_url: string | null;
