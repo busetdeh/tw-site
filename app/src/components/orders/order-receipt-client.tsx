@@ -12,9 +12,9 @@ import {
   Copy,
   Loader2,
   Package,
-  QrCode,
   Truck,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -837,8 +837,15 @@ export function OrderReceiptClient({
           </div>
 
           <div className="bg-surface-container border border-outline rounded-lg p-6 flex flex-col items-center text-center gap-3">
-            <div className="w-28 h-28 rounded bg-white text-black flex items-center justify-center p-2">
-              <QrCode className="w-24 h-24" />
+            <div className="rounded-md bg-white p-3 flex items-center justify-center">
+              <QRCodeSVG
+                value={displayRef}
+                size={140}
+                level="M"
+                bgColor="#FFFFFF"
+                fgColor="#000000"
+                title={`QR Code ${displayRef}`}
+              />
             </div>
             <p className="font-mono text-xs text-on-surface">{displayRef}</p>
             <p className="text-xs text-on-surface-muted">
