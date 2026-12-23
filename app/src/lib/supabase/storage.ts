@@ -101,8 +101,8 @@ export async function compressImageToWebP(
 }
 
 /**
- * Upload file ke folder `{folder}/{timestamp}-{filename}.webp` di Supabase Storage.
- * Otomatis mengompres & mengubah gambar ke WebP.
+ * Upload gambar ke Cloudflare R2 lewat `/api/upload` (dengan kompresi WebP otomatis di browser).
+ * Jika Cloudflare R2 belum dikonfigurasi (status 503 fallback), otomatis fallback ke Supabase Storage.
  */
 export async function uploadStorageImage(
   bucket: StorageBucket,
@@ -110,8 +110,42 @@ export async function uploadStorageImage(
   file: File,
   options?: CompressOptions & { upsert?: boolean }
 ): Promise<{ path: string; publicUrl: string; compressedFile: File }> {
-  const supabase = createClient();
   const compressedFile = await compressImageToWebP(file, options);
+
+  // 1. Prioritas utama: Cloudflare R2 via server route handler
+  if (typeof window !== "undefined") {
+    const formData = new FormData();
+    formData.append("file", compressedFile);
+    formData.append("bucket", bucket);
+    formData.append("folder", folder);
+
+    const res = await fetch("/api/upload", {
+      method: "POST",
+      body: formData,
+    });
+
+    if (res.ok) {
+      const json = (await res.json()) as { path: string; publicUrl: string };
+      return {
+        path: json.path,
+        publicUrl: json.publicUrl,
+        compressedFile,
+      };
+    }
+
+    const errJson = (await res.json().catch(() => null)) as {
+      error?: string;
+      fallback?: boolean;
+    } | null;
+
+    // Jika bukan karena R2 belum dikonfigurasi, lempar error asli
+    if (!errJson?.fallback) {
+      throw new Error(errJson?.error || "Gagal mengunggah gambar.");
+    }
+  }
+
+  // 2. Fallback otomatis ke Supabase Storage jika env R2 belum diset
+  const supabase = createClient();
   const safeName = compressedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const path = `${folder}/${Date.now()}-${safeName}`;
 

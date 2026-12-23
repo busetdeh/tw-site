@@ -164,7 +164,7 @@ export default function AdminPayoutsPage() {
     setErrorMsg(null);
     try {
       const supabase = createClient();
-      const { path } = await uploadStorageImage("payout-proofs", row.id, file, {
+      const { publicUrl } = await uploadStorageImage("payout-proofs", row.id, file, {
         maxWidth: 1280,
         maxHeight: 1280,
         maxSizeKB: 350,
@@ -173,12 +173,12 @@ export default function AdminPayoutsPage() {
 
       const { error: updateErr } = await supabase
         .from("seller_payouts")
-        .update({ transfer_proof_url: path })
+        .update({ transfer_proof_url: publicUrl })
         .eq("id", row.id);
       if (updateErr) throw updateErr;
 
       setRows((prev) =>
-        prev.map((r) => (r.id === row.id ? { ...r, proofUrl: path } : r))
+        prev.map((r) => (r.id === row.id ? { ...r, proofUrl: publicUrl } : r))
       );
       showToast("Bukti transfer tersimpan");
     } catch (err) {
