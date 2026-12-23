@@ -232,6 +232,37 @@ export function CommunityFeedClient() {
 
   useEffect(() => {
     if (!supabaseReady) return;
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel("community-feed-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "community_posts" },
+        () => {
+          void fetchFeed();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "community_likes" },
+        () => {
+          void fetchFeed();
+        }
+      )
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setErrorMsg("Realtime feed belum aktif. Jalankan migration community realtime di Supabase.");
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [fetchFeed, supabaseReady]);
+
+  useEffect(() => {
+    if (!supabaseReady) return;
     const supabase = createClient();
     supabase
       .from("community_moderation_rules")

@@ -854,3 +854,11 @@ exception when duplicate_object then null; end $$;
 do $$ begin
   alter publication supabase_realtime add table public.product_variants;
 exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter publication supabase_realtime add table public.community_posts;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter publication supabase_realtime add table public.community_likes;
+exception when duplicate_object then null; end $$;
