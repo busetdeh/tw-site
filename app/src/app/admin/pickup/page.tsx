@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowLeft,
   CalendarCheck,
   Camera,
   CheckCircle2,
@@ -13,13 +14,11 @@ import {
   Loader2,
   Package,
   QrCode,
+  ScanLine,
   Search,
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
-import { AdminShell } from "@/components/admin/admin-sub-nav";
-import { Navbar } from "@/components/layout/navbar";
-import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
@@ -279,47 +278,73 @@ function PickupScannerContent() {
   const isPaid = detail?.order.payment_status === "paid";
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface">
-      <Navbar />
-      <AdminShell>
+    <div className="min-h-dvh flex flex-col bg-surface text-on-surface">
+      {/* Compact Standalone Top Bar */}
+      <header className="sticky top-0 z-30 bg-surface-container/95 backdrop-blur-sm border-b border-outline">
+        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link
+              href="/admin/orders"
+              aria-label="Kembali ke Admin Orders"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-md border border-outline bg-surface-deep hover:border-outline-strong text-on-surface-muted hover:text-on-surface shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div className="flex items-center gap-2 min-w-0">
+              <ScanLine className="w-4 h-4 text-primary shrink-0" />
+              <span className="font-headline text-sm sm:text-base uppercase tracking-wide truncate">
+                TW Pickup Scanner
+              </span>
+            </div>
+          </div>
+
+          <span
+            className={cn(
+              "px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider shrink-0",
+              isAdmin
+                ? "bg-emerald-500/15 border border-emerald-500/40 text-emerald-400"
+                : "bg-amber-500/15 border border-amber-500/40 text-amber-300"
+            )}
+          >
+            {isAdmin ? "Admin Ready" : "Admin Only"}
+          </span>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-5 sm:py-8 flex flex-col gap-5">
         {!authLoading && !isAdmin && isSupabaseConfigured() && (
-          <div className="rounded-md bg-surface-container border border-primary/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-lg bg-surface-container border border-primary/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-sm text-on-surface">
               Halaman scanner serah terima Office TW hanya untuk <strong>Admin</strong>.
             </p>
             <Link
               href="/login?next=/admin/pickup"
-              className="px-4 py-2 rounded bg-primary text-on-primary text-xs font-semibold uppercase tracking-wider shrink-0 w-fit"
+              className="inline-flex items-center justify-center px-4 py-2.5 min-h-[42px] rounded-md bg-primary text-on-primary text-xs font-semibold uppercase tracking-wider shrink-0 w-full sm:w-fit"
             >
               Login Admin
             </Link>
           </div>
         )}
 
-        <div className="flex flex-col gap-1 border-b border-outline pb-6">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
-              Office TW Handover
-            </span>
-          </div>
-          <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
-            QR PICKUP &amp; RENTAL SCANNER
+        <div className="flex flex-col gap-1">
+          <h1 className="font-headline text-xl sm:text-2xl uppercase text-on-surface">
+            QR Pickup &amp; Rental Handover
           </h1>
-          <p className="text-sm text-on-surface-muted">
-            Scan QR Code referensi dari Order Receipt pembeli untuk serah terima Official Merch TW, produk self-pickup, atau unit rental gear.
+          <p className="text-xs sm:text-sm text-on-surface-muted leading-5">
+            Scan QR Code dari halaman Order Receipt pembeli untuk serah terima Official Merch TW, produk self-pickup, atau unit rental gear.
           </p>
         </div>
 
         {/* Scanner & Manual Input */}
-        <section className="rounded-lg bg-surface-container border border-outline p-5 flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-3">
+        <section className="rounded-xl bg-surface-container border border-outline p-4 sm:p-5 flex flex-col gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <button
               type="button"
               onClick={() => setScannerOpen((prev) => !prev)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[48px] rounded-lg bg-primary hover:bg-primary-hover text-on-primary text-xs sm:text-sm font-semibold uppercase tracking-wider cursor-pointer transition-colors w-full sm:w-auto shrink-0"
             >
               {scannerOpen ? <X className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
-              {scannerOpen ? "Tutup Kamera" : "Scan QR Code"}
+              {scannerOpen ? "Tutup Kamera" : "Buka Kamera Scan QR"}
             </button>
 
             <form
@@ -327,7 +352,7 @@ function PickupScannerContent() {
                 e.preventDefault();
                 lookupOrder(codeInput);
               }}
-              className="flex-1 min-w-[240px] flex items-center gap-2"
+              className="flex-1 flex items-center gap-2"
             >
               <div className="relative flex-1">
                 <QrCode className="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2" />
@@ -335,36 +360,36 @@ function PickupScannerContent() {
                   type="text"
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
-                  placeholder="Input / paste #TW-2026-XXXXXX"
-                  className="w-full rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-sm font-mono text-on-surface pl-9 pr-3 py-2"
+                  placeholder="Kode #TW-2026-XXXXXX"
+                  className="w-full rounded-lg bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-sm font-mono text-on-surface pl-9 pr-3 py-3 min-h-[48px]"
                 />
               </div>
               <button
                 type="submit"
                 disabled={loadingOrder}
-                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] rounded border border-outline-strong hover:border-secondary bg-surface-deep text-on-surface text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 min-h-[48px] rounded-lg border border-outline-strong hover:border-secondary bg-surface-deep text-on-surface text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60 shrink-0"
               >
                 {loadingOrder ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Search className="w-3.5 h-3.5" />
+                  <Search className="w-4 h-4" />
                 )}
-                Cek Order
+                <span className="hidden sm:inline">Cek Order</span>
               </button>
             </form>
           </div>
 
           {scannerOpen && (
-            <div className="max-w-sm w-full mx-auto flex flex-col gap-2">
+            <div className="w-full max-w-md mx-auto flex flex-col gap-2 pt-1">
               <div
                 id={readerId}
-                className="w-full rounded-md overflow-hidden border border-primary/50 bg-black min-h-[240px]"
+                className="w-full rounded-xl overflow-hidden border-2 border-primary/60 bg-black min-h-[280px] sm:min-h-[320px]"
               />
               {cameraError ? (
-                <p className="text-xs text-amber-300 text-center">{cameraError}</p>
+                <p className="text-xs text-amber-300 text-center leading-5">{cameraError}</p>
               ) : (
                 <p className="text-xs text-on-surface-muted text-center">
-                  Arahkan kamera ke QR Code pada layar HP pembeli (support iOS Safari &amp; Android Chrome).
+                  Arahkan kamera ke QR Code pada layar HP pembeli (iOS Safari, Android Chrome &amp; Desktop).
                 </p>
               )}
             </div>
@@ -604,8 +629,7 @@ function PickupScannerContent() {
             )}
           </div>
         )}
-      </AdminShell>
-      <Footer />
+      </main>
     </div>
   );
 }
