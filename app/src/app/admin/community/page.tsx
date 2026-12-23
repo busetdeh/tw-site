@@ -10,6 +10,7 @@ import {
   Flag,
   Loader2,
   MessageSquare,
+  Pin,
   RefreshCw,
   RotateCcw,
   Search,
@@ -222,6 +223,39 @@ export default function AdminCommunityModerationPage() {
       setErrorMsg(
         err instanceof Error ? err.message : "Gagal memperbarui status."
       );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const togglePin = async (row: AdminPostRow) => {
+    const nextPin = !row.is_pinned;
+    if (!supabaseReady || usingDemo) {
+      setRows((prev) =>
+        prev.map((r) => (r.id === row.id ? { ...r, is_pinned: nextPin } : r))
+      );
+      showToast(nextPin ? "Thread di-pin (Demo)" : "Pin dilepas (Demo)");
+      return;
+    }
+    setBusyId(row.id);
+    setErrorMsg(null);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("community_posts")
+        .update({ is_pinned: nextPin })
+        .eq("id", row.id);
+      if (error) {
+        throw new Error(
+          error.message.toLowerCase().includes("is_pinned")
+            ? "Jalankan migration 20261223_community_feed_pin.sql di Supabase SQL Editor dulu."
+            : error.message
+        );
+      }
+      showToast(nextPin ? "Thread di-pin" : "Pin dilepas");
+      await loadRows();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal mengubah pin.");
     } finally {
       setBusyId(null);
     }
@@ -448,6 +482,22 @@ export default function AdminCommunityModerationPage() {
                   />
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {!row.parent_id && (
+                      <button
+                        type="button"
+                        disabled={busyId === row.id}
+                        onClick={() => togglePin(row)}
+                        className={cn(
+                          "inline-flex items-center gap-1 px-2.5 py-1.5 rounded border text-[11px] font-semibold uppercase cursor-pointer",
+                          row.is_pinned
+                            ? "border-secondary bg-secondary/15 text-secondary"
+                            : "border-outline-strong text-on-surface-muted hover:text-on-surface hover:border-secondary"
+                        )}
+                      >
+                        <Pin className={cn("w-3 h-3", row.is_pinned && "fill-current")} />
+                        {row.is_pinned ? "Unpin" : "Pin"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busyId === row.id}

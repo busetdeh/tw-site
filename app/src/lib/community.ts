@@ -46,6 +46,7 @@ export interface FeedPostView {
   content: string;
   tag: CommunityTag;
   images: string[];
+  is_pinned?: boolean;
   moderation_status: CommunityModerationStatus;
   moderation_note: string | null;
   created_at: string;
@@ -81,6 +82,7 @@ export const DEMO_COMMUNITY_POSTS: FeedPostView[] = [
       "Sabtu pagi jam 06.30 ada sesi Fly Day santai di PIK 2. Yang mau test rig baru atau bawa cinewhoop buat chasing bareng, gas merapat!",
     tag: "flyday",
     images: ["/images/image_1.png"],
+    is_pinned: true,
     moderation_status: "active",
     moderation_note: null,
     created_at: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),

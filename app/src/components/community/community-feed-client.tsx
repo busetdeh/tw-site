@@ -6,12 +6,15 @@ import Image from "next/image";
 import {
   AlertTriangle,
   BadgeCheck,
+  Clock,
   EyeOff,
   Flag,
+  Flame,
   Heart,
   ImagePlus,
   Loader2,
   MessageCircle,
+  Pin,
   RefreshCw,
   RotateCcw,
   Send,
@@ -70,6 +73,9 @@ export function CommunityFeedClient() {
   const [loading, setLoading] = useState(true);
   const [usingDemo, setUsingDemo] = useState(false);
   const [activeTag, setActiveTag] = useState<"all" | CommunityTag>("all");
+  const [sortMode, setSortMode] = useState<
+    "latest" | "pinned" | "trending" | "most_replied" | "most_liked" | "warning"
+  >("latest");
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -165,6 +171,7 @@ export function CommunityFeedClient() {
           content: r.content,
           tag: r.tag,
           images: Array.isArray(r.images) ? r.images : [],
+          is_pinned: Boolean(r.is_pinned),
           moderation_status: r.moderation_status,
           moderation_note: r.moderation_note,
           created_at: r.created_at,
@@ -211,10 +218,57 @@ export function CommunityFeedClient() {
     fetchFeed();
   }, [fetchFeed]);
 
+  const tagCounts = useMemo(() => {
+    const map = new Map<CommunityTag, number>();
+    for (const p of posts) {
+      map.set(p.tag, (map.get(p.tag) ?? 0) + 1);
+    }
+    return map;
+  }, [posts]);
+
+  const feedCounts = useMemo(() => {
+    let totalReplies = 0;
+    let pinned = 0;
+    let warning = 0;
+    for (const p of posts) {
+      totalReplies += p.replies.length;
+      if (p.is_pinned) pinned += 1;
+      if (p.moderation_status === "warning") warning += 1;
+    }
+    return { total: posts.length, totalReplies, pinned, warning };
+  }, [posts]);
+
   const filteredPosts = useMemo(() => {
-    if (activeTag === "all") return posts;
-    return posts.filter((p) => p.tag === activeTag);
-  }, [posts, activeTag]);
+    let list = activeTag === "all" ? [...posts] : posts.filter((p) => p.tag === activeTag);
+
+    if (sortMode === "pinned") {
+      list = list.filter((p) => p.is_pinned);
+    } else if (sortMode === "warning") {
+      list = list.filter((p) => p.moderation_status === "warning");
+    }
+
+    list.sort((a, b) => {
+      if (sortMode === "trending") {
+        const scoreA = a.likeCount * 2 + a.replies.length * 3;
+        const scoreB = b.likeCount * 2 + b.replies.length * 3;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+      } else if (sortMode === "most_replied") {
+        if (b.replies.length !== a.replies.length) {
+          return b.replies.length - a.replies.length;
+        }
+      } else if (sortMode === "most_liked") {
+        if (b.likeCount !== a.likeCount) return b.likeCount - a.likeCount;
+      } else {
+        // latest: keep pinned posts on top
+        if (Boolean(a.is_pinned) !== Boolean(b.is_pinned)) {
+          return a.is_pinned ? -1 : 1;
+        }
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+
+    return list;
+  }, [posts, activeTag, sortMode]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -421,6 +475,34 @@ export function CommunityFeedClient() {
     await fetchFeed();
   };
 
+  const handleTogglePin = async (post: FeedPostView) => {
+    const nextPin = !post.is_pinned;
+    if (!supabaseReady || usingDemo) {
+      setPosts((prev) =>
+        prev.map((p) => (p.id === post.id ? { ...p, is_pinned: nextPin } : p))
+      );
+      showToast(nextPin ? "Thread di-pin (Demo)" : "Pin dilepas (Demo)");
+      return;
+    }
+
+    setErrorMsg(null);
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("community_posts")
+      .update({ is_pinned: nextPin })
+      .eq("id", post.id);
+    if (error) {
+      setErrorMsg(
+        error.message.toLowerCase().includes("is_pinned")
+          ? "Jalankan migration 20261223_community_feed_pin.sql di Supabase SQL Editor untuk mengaktifkan fitur Pin."
+          : error.message
+      );
+      return;
+    }
+    showToast(nextPin ? "Thread di-pin oleh Admin" : "Pin dilepas");
+    await fetchFeed();
+  };
+
   const handleModerationUpdate = async (
     postId: string,
     status: CommunityModerationStatus,
@@ -485,10 +567,19 @@ export function CommunityFeedClient() {
           isReply
             ? "pt-3 border-t border-outline/70"
             : "p-5 rounded-lg bg-surface-container border border-outline",
+          post.is_pinned && !isReply && "border-secondary/60",
           isWarning && !isReply && "border-amber-500/60",
           isRemoved && !isReply && "border-primary/50 opacity-75"
         )}
       >
+        {/* Pinned Badge */}
+        {!isReply && post.is_pinned && (
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-label uppercase tracking-wider text-secondary">
+            <Pin className="w-3 h-3 fill-current" />
+            Pinned by Admin
+          </div>
+        )}
+
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <Link
@@ -645,6 +736,22 @@ export function CommunityFeedClient() {
             {/* Quick Admin Moderation Controls */}
             {isAdmin && (
               <>
+                {!isReply && (
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePin(post)}
+                    title={post.is_pinned ? "Lepas Pin" : "Pin Thread"}
+                    className={cn(
+                      "inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold uppercase cursor-pointer transition-colors",
+                      post.is_pinned
+                        ? "border-secondary bg-secondary/15 text-secondary"
+                        : "border-outline-strong text-on-surface-muted hover:text-on-surface hover:border-secondary"
+                    )}
+                  >
+                    <Pin className={cn("w-3 h-3", post.is_pinned && "fill-current")} />
+                    {post.is_pinned ? "Unpin" : "Pin"}
+                  </button>
+                )}
                 {post.moderation_status === "active" ? (
                   <>
                     <button
@@ -754,8 +861,158 @@ export function CommunityFeedClient() {
     );
   };
 
+  const sortItems: {
+    key: "latest" | "pinned" | "trending" | "most_replied" | "most_liked" | "warning";
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    count?: number;
+    adminOnly?: boolean;
+  }[] = [
+    { key: "latest", label: "Terbaru", icon: Clock, count: feedCounts.total },
+    { key: "pinned", label: "Pinned by Admin", icon: Pin, count: feedCounts.pinned },
+    { key: "trending", label: "Trending", icon: Flame },
+    { key: "most_replied", label: "Most Replied", icon: MessageCircle },
+    { key: "most_liked", label: "Most Liked", icon: Heart },
+    {
+      key: "warning",
+      label: "Warning Flag",
+      icon: AlertTriangle,
+      count: feedCounts.warning,
+      adminOnly: true,
+    },
+  ];
+
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8 lg:py-12 flex flex-col gap-6">
+    <div className="max-w-7xl mx-auto px-4 lg:px-6 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      {/* Left Sidebar */}
+      <aside
+        aria-label="Filter dan statistik community feed"
+        className="lg:col-span-3 flex flex-col gap-4 lg:sticky lg:top-24"
+      >
+        {/* Feed Discovery */}
+        <nav className="bg-surface-container border border-outline rounded-lg p-3 flex flex-col gap-1">
+          <div className="px-3 pb-2 mb-1 border-b border-outline">
+            <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
+              Feed Filter
+            </span>
+          </div>
+          {sortItems
+            .filter((item) => !item.adminOnly || isAdmin)
+            .map((item) => {
+              const Icon = item.icon;
+              const active = sortMode === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setSortMode(item.key)}
+                  className={cn(
+                    "w-full flex items-center justify-between gap-2 px-3 py-2 rounded text-left transition-colors cursor-pointer",
+                    active
+                      ? "bg-surface-container-high border border-outline text-on-surface"
+                      : "hover:bg-surface-container-high text-on-surface-muted hover:text-on-surface border border-transparent"
+                  )}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {active && (
+                      <span
+                        className="w-1 h-4 bg-primary rounded-sm shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="font-label text-xs uppercase tracking-wider truncate">
+                      {item.label}
+                    </span>
+                  </span>
+                  {item.count !== undefined && (
+                    <span
+                      className={cn(
+                        "text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-sm",
+                        item.key === "warning" && item.count > 0
+                          ? "bg-amber-500/20 text-amber-400"
+                          : "bg-surface-deep text-on-surface-muted"
+                      )}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+        </nav>
+
+        {/* Topics Sidebar */}
+        <div className="bg-surface-container border border-outline rounded-lg p-3 flex flex-col gap-1">
+          <div className="px-3 pb-2 mb-1 border-b border-outline">
+            <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
+              Topik
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTag("all")}
+            className={cn(
+              "w-full flex items-center justify-between px-3 py-1.5 rounded text-xs transition-colors cursor-pointer",
+              activeTag === "all"
+                ? "bg-secondary text-on-secondary font-semibold"
+                : "text-on-surface-muted hover:text-on-surface hover:bg-surface-container-high"
+            )}
+          >
+            <span>Semua Topik</span>
+            <span className="tabular-nums text-[11px] opacity-80">{feedCounts.total}</span>
+          </button>
+          {COMMUNITY_TAGS.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              onClick={() => setActiveTag(t.value)}
+              className={cn(
+                "w-full flex items-center justify-between px-3 py-1.5 rounded text-xs transition-colors cursor-pointer",
+                activeTag === t.value
+                  ? "bg-primary text-on-primary font-semibold"
+                  : "text-on-surface-muted hover:text-on-surface hover:bg-surface-container-high"
+              )}
+            >
+              <span>#{t.label}</span>
+              <span className="tabular-nums text-[11px] opacity-80">
+                {tagCounts.get(t.value) ?? 0}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Mini Stats */}
+        <div className="bg-surface-container border border-outline rounded-lg p-4 grid grid-cols-3 gap-2 text-center">
+          <div>
+            <div className="font-headline text-xl text-on-surface tabular-nums">
+              {feedCounts.total}
+            </div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+              Threads
+            </div>
+          </div>
+          <div>
+            <div className="font-headline text-xl text-on-surface tabular-nums">
+              {feedCounts.totalReplies}
+            </div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+              Replies
+            </div>
+          </div>
+          <div>
+            <div className="font-headline text-xl text-on-surface tabular-nums">
+              {feedCounts.pinned}
+            </div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+              Pinned
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Feed Column */}
+      <div className="lg:col-span-9 min-w-0 max-w-3xl w-full flex flex-col gap-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-outline pb-5">
         <div className="flex flex-col gap-1">
@@ -931,7 +1188,7 @@ export function CommunityFeedClient() {
       )}
 
       {/* Tag Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setActiveTag("all")}
@@ -1050,6 +1307,7 @@ export function CommunityFeedClient() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

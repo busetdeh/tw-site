@@ -319,6 +319,7 @@ export interface CommunityPost {
   content: string;
   tag: CommunityTag;
   images: string[];
+  is_pinned?: boolean;
   moderation_status: CommunityModerationStatus;
   moderation_note: string | null;
   moderated_by: string | null;
