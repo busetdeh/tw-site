@@ -37,9 +37,12 @@ export interface Profile {
   whatsapp: string | null;
   city_id: string | null;
   city_name: string | null;
+  province_id: string | null;
   street_address: string | null;
   kelurahan: string | null;
   kecamatan: string | null;
+  district_id: string | null;
+  subdistrict_id: string | null;
   province_name: string | null;
   rajaongkir_destination_id: string | null;
   postal_code: string | null;

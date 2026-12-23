@@ -5,11 +5,13 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   Camera,
+  ChevronDown,
   ImagePlus,
   LayoutDashboard,
   Loader2,
   Pencil,
   ReceiptText,
+  Search,
   Store,
   UserCog,
   X,
@@ -17,7 +19,6 @@ import {
 import { useAuth } from "@/components/auth/auth-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { CityPicker } from "@/components/ui/city-picker";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
@@ -36,14 +37,98 @@ interface DisplayRig {
   isPrimary?: boolean;
 }
 
-interface RajaOngkirDestination {
+interface RajaOngkirLocation {
   id: string | number;
+  name: string;
+  zip_code?: string;
+}
+
+interface SearchableLocationSelectProps {
+  id: string;
   label: string;
-  province_name: string;
-  city_name: string;
-  district_name: string;
-  subdistrict_name: string;
-  zip_code: string;
+  value: string;
+  options: RajaOngkirLocation[];
+  placeholder: string;
+  disabled?: boolean;
+  onChange: (option: RajaOngkirLocation) => void;
+}
+
+function SearchableLocationSelect({
+  id,
+  label,
+  value,
+  options,
+  placeholder,
+  disabled = false,
+  onChange,
+}: SearchableLocationSelectProps) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState(value);
+  const filtered = options.filter((option) =>
+    option.name.toLowerCase().includes(query.toLowerCase())
+  );
+
+  useEffect(() => {
+    setQuery(value);
+  }, [value]);
+
+  return (
+    <div className="flex flex-col gap-1 relative">
+      <label
+        htmlFor={id}
+        className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
+      >
+        {label}
+      </label>
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-muted pointer-events-none" />
+        <input
+          id={id}
+          type="search"
+          value={query}
+          disabled={disabled}
+          onFocus={() => !disabled && setOpen(true)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          placeholder={disabled ? "Pilih wilayah sebelumnya" : placeholder}
+          className="w-full rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md pl-9 pr-9 py-2 disabled:opacity-50"
+        />
+        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-muted pointer-events-none" />
+      </div>
+      {open && !disabled && (
+        <>
+          <button
+            type="button"
+            aria-label={`Tutup pilihan ${label}`}
+            className="fixed inset-0 z-10 cursor-default"
+            onClick={() => setOpen(false)}
+          />
+          <div className="absolute z-20 top-full left-0 right-0 mt-1 max-h-56 overflow-auto rounded border border-outline bg-surface-deep shadow-xl">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-2 text-xs text-on-surface-muted">Data tidak ditemukan.</p>
+            ) : (
+              filtered.slice(0, 80).map((option) => (
+                <button
+                  key={String(option.id)}
+                  type="button"
+                  onClick={() => {
+                    onChange(option);
+                    setQuery(option.name);
+                    setOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 border-b border-outline last:border-0 hover:bg-surface-container-high text-sm text-on-surface cursor-pointer"
+                >
+                  {option.name}
+                </button>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 const DEMO_PAYOUTS: PayoutBankAccount[] = [
@@ -114,12 +199,17 @@ export default function MemberProfileSettingsPage() {
   const [streetAddress, setStreetAddress] = useState("");
   const [kelurahan, setKelurahan] = useState("");
   const [kecamatan, setKecamatan] = useState("");
+  const [provinceId, setProvinceId] = useState("");
+  const [cityRegionId, setCityRegionId] = useState("");
+  const [districtId, setDistrictId] = useState("");
+  const [subdistrictId, setSubdistrictId] = useState("");
   const [provinceName, setProvinceName] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [destinationId, setDestinationId] = useState("");
-  const [destinationSearch, setDestinationSearch] = useState("");
-  const [destinationResults, setDestinationResults] = useState<RajaOngkirDestination[]>([]);
-  const [searchingDestination, setSearchingDestination] = useState(false);
+  const [provinceOptions, setProvinceOptions] = useState<RajaOngkirLocation[]>([]);
+  const [cityOptions, setCityOptions] = useState<RajaOngkirLocation[]>([]);
+  const [districtOptions, setDistrictOptions] = useState<RajaOngkirLocation[]>([]);
+  const [subdistrictOptions, setSubdistrictOptions] = useState<RajaOngkirLocation[]>([]);
   const [whatsapp, setWhatsapp] = useState("");
   const [social, setSocial] = useState("instagram.com/vortexfpv.id");
   const [bio, setBio] = useState(
@@ -164,14 +254,13 @@ export default function MemberProfileSettingsPage() {
     setStreetAddress(profile.street_address || "");
     setKelurahan(profile.kelurahan || "");
     setKecamatan(profile.kecamatan || "");
+    setProvinceId(profile.province_id || "");
+    setCityRegionId(profile.city_id || "");
+    setDistrictId(profile.district_id || "");
+    setSubdistrictId(profile.subdistrict_id || "");
     setProvinceName(profile.province_name || "");
     setPostalCode(profile.postal_code || "");
     setDestinationId(profile.rajaongkir_destination_id || "");
-    setDestinationSearch(
-      [profile.kelurahan, profile.kecamatan, profile.city_name, profile.province_name]
-        .filter(Boolean)
-        .join(", ")
-    );
     setWhatsapp(profile.whatsapp || "");
     setSocial(profile.socials?.instagram || "");
     setBio(profile.bio || "");
@@ -204,50 +293,56 @@ export default function MemberProfileSettingsPage() {
       });
   }, [user, profile]);
 
+  const loadLocationOptions = async (
+    level: "province" | "city" | "district" | "subdistrict",
+    parentId?: string
+  ) => {
+    const query = new URLSearchParams({ level });
+    if (parentId) query.set("parentId", parentId);
+    const response = await fetch(`/api/shipping/locations?${query.toString()}`);
+    const payload = (await response.json().catch(() => null)) as {
+      data?: RajaOngkirLocation[];
+      error?: string;
+    } | null;
+    if (!response.ok) throw new Error(payload?.error || "Gagal memuat wilayah.");
+    return Array.isArray(payload?.data) ? payload.data : [];
+  };
+
   useEffect(() => {
-    const query = destinationSearch.trim();
-    if (query.length < 2 || destinationId) {
-      setDestinationResults([]);
+    loadLocationOptions("province")
+      .then(setProvinceOptions)
+      .catch(() => setProvinceOptions([]));
+  }, []);
+
+  useEffect(() => {
+    if (!provinceId) {
+      setCityOptions([]);
       return;
     }
+    loadLocationOptions("city", provinceId)
+      .then(setCityOptions)
+      .catch(() => setCityOptions([]));
+  }, [provinceId]);
 
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setSearchingDestination(true);
-      try {
-        const response = await fetch(
-          `/api/shipping/destinations?search=${encodeURIComponent(query)}`,
-          { signal: controller.signal }
-        );
-        const payload = (await response.json().catch(() => null)) as {
-          data?: RajaOngkirDestination[];
-        } | null;
-        setDestinationResults(response.ok && Array.isArray(payload?.data) ? payload.data : []);
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setDestinationResults([]);
-        }
-      } finally {
-        setSearchingDestination(false);
-      }
-    }, 350);
+  useEffect(() => {
+    if (!cityRegionId) {
+      setDistrictOptions([]);
+      return;
+    }
+    loadLocationOptions("district", cityRegionId)
+      .then(setDistrictOptions)
+      .catch(() => setDistrictOptions([]));
+  }, [cityRegionId]);
 
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [destinationSearch, destinationId]);
-
-  const selectDestination = (destination: RajaOngkirDestination) => {
-    setDestinationId(String(destination.id));
-    setProvinceName(destination.province_name);
-    setCity(destination.city_name);
-    setKecamatan(destination.district_name);
-    setKelurahan(destination.subdistrict_name);
-    setPostalCode(destination.zip_code);
-    setDestinationSearch(destination.label);
-    setDestinationResults([]);
-  };
+  useEffect(() => {
+    if (!districtId) {
+      setSubdistrictOptions([]);
+      return;
+    }
+    loadLocationOptions("subdistrict", districtId)
+      .then(setSubdistrictOptions)
+      .catch(() => setSubdistrictOptions([]));
+  }, [districtId]);
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -292,10 +387,14 @@ export default function MemberProfileSettingsPage() {
         .update({
           callsign: cleanCallsign,
           full_name: fullName.trim(),
+          city_id: cityRegionId.trim() || null,
           city_name: city,
+          province_id: provinceId.trim() || null,
           street_address: streetAddress.trim() || null,
           kelurahan: kelurahan.trim() || null,
           kecamatan: kecamatan.trim() || null,
+          district_id: districtId.trim() || null,
+          subdistrict_id: subdistrictId.trim() || null,
           province_name: provinceName.trim() || null,
           rajaongkir_destination_id: destinationId.trim() || null,
           postal_code: postalCode.trim() || null,
@@ -787,69 +886,25 @@ export default function MemberProfileSettingsPage() {
                   />
                 </div>
 
-                <div className="md:col-span-2 flex flex-col gap-1 relative">
-                  <label
-                    htmlFor="prof-destination"
-                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
-                  >
-                    Cari Wilayah Pengiriman (RajaOngkir)
-                  </label>
-                  <input
-                    id="prof-destination"
-                    type="search"
-                    value={destinationSearch}
-                    onChange={(e) => {
-                      setDestinationSearch(e.target.value);
-                      setDestinationId("");
-                    }}
-                    placeholder="Cari kelurahan, kecamatan, kota, atau kode pos..."
-                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
-                  />
-                  {searchingDestination && (
-                    <span className="absolute right-3 bottom-3 text-xs text-on-surface-muted">
-                      Mencari...
-                    </span>
-                  )}
-                  {destinationResults.length > 0 && (
-                    <div className="absolute z-20 top-full left-0 right-0 mt-1 max-h-56 overflow-auto rounded border border-outline bg-surface-deep shadow-xl">
-                      {destinationResults.map((destination) => (
-                        <button
-                          key={String(destination.id)}
-                          type="button"
-                          onClick={() => selectDestination(destination)}
-                          className="w-full text-left px-3 py-2 border-b border-outline last:border-0 hover:bg-surface-container-high cursor-pointer"
-                        >
-                          <span className="block text-sm text-on-surface">{destination.label}</span>
-                          <span className="block text-xs text-on-surface-muted">
-                            Kode pos: {destination.zip_code}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {destinationId && (
-                    <span className="text-xs text-secondary">
-                      Destination ID RajaOngkir: {destinationId}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="prof-province"
-                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
-                  >
-                    Provinsi
-                  </label>
-                  <input
-                    id="prof-province"
-                    type="text"
-                    value={provinceName}
-                    onChange={(e) => setProvinceName(e.target.value)}
-                    placeholder="Provinsi"
-                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
-                  />
-                </div>
+                <SearchableLocationSelect
+                  id="prof-province"
+                  label="Provinsi"
+                  value={provinceName}
+                  options={provinceOptions}
+                  placeholder="Cari provinsi..."
+                  onChange={(option) => {
+                    setProvinceId(String(option.id));
+                    setProvinceName(option.name);
+                    setCityRegionId("");
+                    setCity("");
+                    setDistrictId("");
+                    setKecamatan("");
+                    setSubdistrictId("");
+                    setKelurahan("");
+                    setPostalCode("");
+                    setDestinationId("");
+                  }}
+                />
 
                 <div className="flex flex-col gap-1">
                   <label
@@ -885,20 +940,24 @@ export default function MemberProfileSettingsPage() {
                   />
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="prof-city"
-                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
-                  >
-                    Kota
-                  </label>
-                  <CityPicker
-                    id="prof-city"
-                    value={city}
-                    onChange={setCity}
-                    placeholder="Pilih atau masukkan kota..."
-                  />
-                </div>
+                <SearchableLocationSelect
+                  id="prof-city"
+                  label="Kota / Kabupaten"
+                  value={city}
+                  options={cityOptions}
+                  disabled={!provinceId}
+                  placeholder="Cari kota atau kabupaten..."
+                  onChange={(option) => {
+                    setCityRegionId(String(option.id));
+                    setCity(option.name);
+                    setDistrictId("");
+                    setKecamatan("");
+                    setSubdistrictId("");
+                    setKelurahan("");
+                    setPostalCode("");
+                    setDestinationId("");
+                  }}
+                />
 
                 <div className="flex flex-col gap-1">
                   <label
@@ -933,39 +992,37 @@ export default function MemberProfileSettingsPage() {
                   />
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="prof-kelurahan"
-                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
-                  >
-                    Kelurahan / Desa
-                  </label>
-                  <input
-                    id="prof-kelurahan"
-                    type="text"
-                    value={kelurahan}
-                    onChange={(e) => setKelurahan(e.target.value)}
-                    placeholder="Nama kelurahan atau desa"
-                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
-                  />
-                </div>
+                <SearchableLocationSelect
+                  id="prof-kecamatan"
+                  label="Kecamatan"
+                  value={kecamatan}
+                  options={districtOptions}
+                  disabled={!cityRegionId}
+                  placeholder="Cari kecamatan..."
+                  onChange={(option) => {
+                    setDistrictId(String(option.id));
+                    setKecamatan(option.name);
+                    setSubdistrictId("");
+                    setKelurahan("");
+                    setPostalCode("");
+                    setDestinationId("");
+                  }}
+                />
 
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="prof-kecamatan"
-                    className="font-label text-label-sm uppercase tracking-wider text-on-surface-muted"
-                  >
-                    Kecamatan
-                  </label>
-                  <input
-                    id="prof-kecamatan"
-                    type="text"
-                    value={kecamatan}
-                    onChange={(e) => setKecamatan(e.target.value)}
-                    placeholder="Nama kecamatan"
-                    className="rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface font-body text-body-md px-3 py-2"
-                  />
-                </div>
+                <SearchableLocationSelect
+                  id="prof-kelurahan"
+                  label="Kelurahan / Desa"
+                  value={kelurahan}
+                  options={subdistrictOptions}
+                  disabled={!districtId}
+                  placeholder="Cari kelurahan atau desa..."
+                  onChange={(option) => {
+                    setSubdistrictId(String(option.id));
+                    setKelurahan(option.name);
+                    setPostalCode(option.zip_code || "");
+                    setDestinationId(String(option.id));
+                  }}
+                />
 
                 <div className="md:col-span-2 flex flex-col gap-1">
                   <label
