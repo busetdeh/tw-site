@@ -15,6 +15,7 @@ import {
   Loader2,
   MessageCircle,
   Pin,
+  Plus,
   RefreshCw,
   RotateCcw,
   Send,
@@ -90,6 +91,7 @@ export function CommunityFeedClient() {
   const [images, setImages] = useState<string[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
 
   // Replies state
   const [openReplies, setOpenReplies] = useState<Record<string, boolean>>({});
@@ -392,6 +394,7 @@ export function CommunityFeedClient() {
       setPosts((prev) => [demoNew, ...prev]);
       setContent("");
       setImages([]);
+      setComposerOpen(false);
       showToast(
         filterResult.status === "warning"
           ? "Thread diposting dengan flag Warning (Demo)"
@@ -416,6 +419,7 @@ export function CommunityFeedClient() {
       if (error) throw error;
       setContent("");
       setImages([]);
+      setComposerOpen(false);
       showToast(
         filterResult.status === "warning"
           ? "Thread tayang dengan flag Warning (ditinjau admin)."
@@ -1147,11 +1151,50 @@ export function CommunityFeedClient() {
 
       {/* Composer */}
       {user ? (
-        <form
+        <>
+          {!composerOpen && (
+            <button
+              type="button"
+              onClick={() => setComposerOpen(true)}
+              className="lg:hidden flex items-center gap-3 p-3 rounded-lg bg-surface-container border border-outline text-left cursor-pointer hover:border-outline-strong transition-colors"
+            >
+              <div className="relative w-9 h-9 rounded-full overflow-hidden border border-outline-strong bg-surface-deep shrink-0">
+                <Image
+                  src={profile?.avatar_url || "/images/pilots/image_1.png"}
+                  alt={profile?.callsign || "Pilot"}
+                  fill
+                  sizes="36px"
+                  unoptimized={Boolean(profile?.avatar_url?.startsWith("http"))}
+                  className="object-cover"
+                />
+              </div>
+              <span className="text-base text-on-surface-muted">What&apos;s new?</span>
+            </button>
+          )}
+
+          <form
+            id="community-composer"
           onSubmit={handleCreatePost}
-          className="p-5 rounded-lg bg-surface-container border border-outline flex flex-col gap-3"
-        >
-          <div className="flex items-start gap-3">
+            className={cn(
+              "p-4 sm:p-5 rounded-lg bg-surface-container border border-outline flex-col gap-3",
+              composerOpen ? "flex" : "hidden lg:flex"
+            )}
+          >
+            <div className="flex items-center justify-between lg:hidden">
+              <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
+                New thread
+              </span>
+              <button
+                type="button"
+                onClick={() => setComposerOpen(false)}
+                aria-label="Tutup composer"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-full text-on-surface-muted hover:text-on-surface hover:bg-surface-container-high cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-start gap-3">
             <div className="relative w-10 h-10 rounded-full overflow-hidden border border-outline-strong bg-surface-deep shrink-0">
               <Image
                 src={profile?.avatar_url || "/images/pilots/image_1.png"}
@@ -1251,8 +1294,9 @@ export function CommunityFeedClient() {
                 </button>
               </div>
             </div>
-          </div>
-        </form>
+            </div>
+          </form>
+        </>
       ) : (
         <div className="p-4 rounded-lg bg-surface-container border border-outline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-sm text-on-surface-muted">
@@ -1265,6 +1309,25 @@ export function CommunityFeedClient() {
             Login / Join
           </Link>
         </div>
+      )}
+
+      {user && (
+        <button
+          type="button"
+          onClick={() => {
+            setComposerOpen(true);
+            window.requestAnimationFrame(() => {
+              document.getElementById("community-composer")?.scrollIntoView({
+                behavior: "smooth",
+                block: "center",
+              });
+            });
+          }}
+          aria-label="Buat thread baru"
+          className="lg:hidden fixed bottom-5 right-5 z-30 inline-flex items-center justify-center w-14 h-14 rounded-full bg-secondary text-on-secondary shadow-[0_8px_30px_rgba(0,0,0,0.35)] hover:bg-on-surface cursor-pointer transition-transform active:scale-95"
+        >
+          <Plus className="w-7 h-7" strokeWidth={2.5} />
+        </button>
       )}
 
       {/* Tag Filter Pills */}
