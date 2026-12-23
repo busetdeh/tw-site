@@ -12,7 +12,7 @@ import { FLY_SPOTS } from "@/data/mock-data";
 import { extractGoogleMapEmbedUrl, resolveFlySpotMapEmbed } from "@/lib/maps";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
 import { cn } from "@/lib/utils";
 import type { FlySpot } from "@/types/database";
 
@@ -357,15 +357,14 @@ export default function AdminFlySpotsPage() {
       return;
     }
 
-    const supabase = createClient();
-    const { error } = await supabase.from("fly_spots").delete().eq("id", spot.id);
-    if (error) {
-      setErrorMsg(error.message);
-      return;
+    try {
+      const result = await deleteStorageRecord("fly_spots", spot.id);
+      setSpots((prev) => prev.filter((s) => s.id !== spot.id));
+      if (editingId === spot.id) resetForm();
+      showToast(result.warning || "Fly spot dihapus");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus fly spot.");
     }
-    setSpots((prev) => prev.filter((s) => s.id !== spot.id));
-    if (editingId === spot.id) resetForm();
-    showToast("Fly spot dihapus");
   };
 
   return (

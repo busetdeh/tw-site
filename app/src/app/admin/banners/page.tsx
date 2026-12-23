@@ -22,7 +22,7 @@ import { Footer } from "@/components/layout/footer";
 import { HERO_SLIDES } from "@/data/homepage";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
 import { cn } from "@/lib/utils";
 import type { HeroBanner } from "@/types/database";
 
@@ -363,16 +363,18 @@ export default function AdminBannersPage() {
     }
 
     setBusyId(b.id);
-    const supabase = createClient();
-    const { error } = await supabase.from("hero_banners").delete().eq("id", b.id);
-    setBusyId(null);
-    if (error) {
-      setErrorMsg(error.message);
+    let warning: string | undefined;
+    try {
+      ({ warning } = await deleteStorageRecord("hero_banners", b.id));
+    } catch (err) {
+      setBusyId(null);
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus banner.");
       return;
     }
+    setBusyId(null);
     setBanners((prev) => prev.filter((item) => item.id !== b.id));
     if (editingId === b.id) resetForm();
-    showToast("Banner dihapus");
+    showToast(warning || "Banner dihapus");
   };
 
   const activeCount = banners.filter((b) => b.isActive).length;

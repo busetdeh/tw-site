@@ -20,7 +20,7 @@ import { Footer } from "@/components/layout/footer";
 import { CityPicker } from "@/components/ui/city-picker";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
 import type { PayoutBankAccount, PilotRig } from "@/types/database";
 
 interface DisplayRig {
@@ -499,11 +499,9 @@ export default function MemberProfileSettingsPage() {
     }
 
     try {
-      const supabase = createClient();
-      const { error } = await supabase.from("pilot_rigs").delete().eq("id", id);
-      if (error) throw error;
+      const result = await deleteStorageRecord("pilot_rigs", id);
       setRigs((prev) => prev.filter((r) => r.id !== id));
-      showToast("Rig Dihapus");
+      showToast(result.warning || "Rig Dihapus");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus rig.");
     }

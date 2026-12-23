@@ -157,3 +157,31 @@ export async function uploadUserImage(
   );
   return { path, publicUrl };
 }
+
+export type StorageRecordTable =
+  | "pilot_rigs"
+  | "gallery_items"
+  | "community_posts"
+  | "hero_banners"
+  | "news_posts"
+  | "events"
+  | "fly_spots"
+  | "seller_payouts"
+  | "event_registration_forms";
+
+export async function deleteStorageRecord(
+  table: StorageRecordTable,
+  id: string
+): Promise<{ warning?: string }> {
+  const res = await fetch("/api/storage/delete-record", {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ table, id }),
+  });
+  const payload = (await res.json().catch(() => null)) as {
+    error?: string;
+    warning?: string;
+  } | null;
+  if (!res.ok) throw new Error(payload?.error || "Gagal menghapus data.");
+  return { warning: payload?.warning };
+}

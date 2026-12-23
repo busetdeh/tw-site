@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Loader2, Plus, Trash2, Upload } from "lucide-react"
 import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
 import { cn, formatRupiah } from "@/lib/utils";
 import type {
   EventRegistrationForm,
@@ -356,18 +356,14 @@ export function EventRegistrationFormsManager({
       return;
     }
 
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("event_registration_forms")
-      .delete()
-      .eq("id", form.id);
-    if (error) {
-      setErrorMsg(error.message);
-      return;
+    try {
+      const result = await deleteStorageRecord("event_registration_forms", form.id);
+      setForms((prev) => prev.filter((f) => f.id !== form.id));
+      if (editingId === form.id) resetBuilder();
+      showToast(result.warning || "Form dihapus");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus form.");
     }
-    setForms((prev) => prev.filter((f) => f.id !== form.id));
-    if (editingId === form.id) resetBuilder();
-    showToast("Form dihapus");
   };
 
   const getEventTitle = (id: string | null) => {

@@ -12,7 +12,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
 import { cn, formatRupiah } from "@/lib/utils";
 import type { EventItem } from "@/types/database";
 
@@ -361,15 +361,14 @@ export default function AdminEventsPage() {
       return;
     }
 
-    const supabase = createClient();
-    const { error } = await supabase.from("events").delete().eq("id", ev.id);
-    if (error) {
-      setErrorMsg(error.message);
-      return;
+    try {
+      const result = await deleteStorageRecord("events", ev.id);
+      setEvents((prev) => prev.filter((item) => item.id !== ev.id));
+      if (editingId === ev.id) resetForm();
+      showToast(result.warning || "Event Dihapus");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus event.");
     }
-    setEvents((prev) => prev.filter((item) => item.id !== ev.id));
-    if (editingId === ev.id) resetForm();
-    showToast("Event Dihapus");
   };
 
   const filtered = events.filter((ev) => {

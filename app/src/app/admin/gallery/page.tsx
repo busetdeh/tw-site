@@ -10,7 +10,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
 import { cn } from "@/lib/utils";
 import type { GalleryItem } from "@/types/database";
 
@@ -208,14 +208,13 @@ export default function AdminGalleryPage() {
       showToast("Album dihapus (Demo)");
       return;
     }
-    const supabase = createClient();
-    const { error } = await supabase.from("gallery_items").delete().eq("id", row.id);
-    if (error) {
-      setErrorMsg(error.message);
-      return;
+    try {
+      const result = await deleteStorageRecord("gallery_items", row.id);
+      setItems((prev) => prev.filter((item) => item.id !== row.id));
+      showToast(result.warning || "Album dihapus");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus album.");
     }
-    setItems((prev) => prev.filter((item) => item.id !== row.id));
-    showToast("Album dihapus");
   };
 
   return (

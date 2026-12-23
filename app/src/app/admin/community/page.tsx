@@ -24,6 +24,7 @@ import { CommunityWordFilter } from "@/components/admin/community-word-filter";
 import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { deleteStorageRecord } from "@/lib/supabase/storage";
 import {
   COMMUNITY_TAG_LABELS,
   DEMO_COMMUNITY_POSTS,
@@ -274,13 +275,8 @@ export default function AdminCommunityModerationPage() {
     setBusyId(id);
     setErrorMsg(null);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("community_posts")
-        .delete()
-        .eq("id", id);
-      if (error) throw error;
-      showToast("Postingan dihapus permanen");
+      const result = await deleteStorageRecord("community_posts", id);
+      showToast(result.warning || "Postingan dihapus permanen");
       await loadRows();
     } catch (err) {
       setErrorMsg(

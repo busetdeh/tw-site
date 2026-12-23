@@ -26,7 +26,7 @@ import {
 import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
 import {
   COMMUNITY_TAGS,
   COMMUNITY_TAG_LABELS,
@@ -580,13 +580,13 @@ export function CommunityFeedClient() {
       showToast("Postingan dihapus (Demo)");
       return;
     }
-    const supabase = createClient();
-    const { error } = await supabase.from("community_posts").delete().eq("id", postId);
-    if (error) {
-      setErrorMsg(error.message);
+    try {
+      const result = await deleteStorageRecord("community_posts", postId);
+      showToast(result.warning || "Postingan dihapus");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus postingan.");
       return;
     }
-    showToast("Postingan dihapus");
     await fetchFeed();
   };
 

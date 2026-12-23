@@ -19,7 +19,7 @@ import { Footer } from "@/components/layout/footer";
 import { DEMO_NEWS_POSTS, type NewsCategory } from "@/data/news";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { uploadUserImage } from "@/lib/supabase/storage";
+import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
 import { cn } from "@/lib/utils";
 
 interface AdminNewsRow {
@@ -413,15 +413,14 @@ export default function AdminNewsPage() {
       return;
     }
 
-    const supabase = createClient();
-    const { error } = await supabase.from("news_posts").delete().eq("id", post.id);
-    if (error) {
-      setErrorMsg(error.message);
-      return;
+    try {
+      const result = await deleteStorageRecord("news_posts", post.id);
+      setPosts((prev) => prev.filter((p) => p.id !== post.id));
+      if (editingId === post.id) resetForm();
+      showToast(result.warning || "Artikel dihapus");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus artikel.");
     }
-    setPosts((prev) => prev.filter((p) => p.id !== post.id));
-    if (editingId === post.id) resetForm();
-    showToast("Artikel dihapus");
   };
 
   const filtered = posts.filter((p) => {
