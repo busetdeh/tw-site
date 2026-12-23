@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Plus, RefreshCw, Search } from "lucide-react";
+import { Columns3, Plus, RefreshCw, Search } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { Pagination } from "@/components/ui/pagination";
@@ -24,6 +24,17 @@ const SHOP_PER_PAGE = 8;
 
 type SortOption = "newest" | "price_asc" | "price_desc";
 type SellerFilter = "all" | "official" | "member";
+type GridCols = 2 | 3 | 4 | 5 | 6;
+
+const GRID_COLS_OPTIONS: GridCols[] = [2, 3, 4, 5, 6];
+const GRID_COLS_CLASS: Record<GridCols, string> = {
+  2: "grid-cols-2 lg:grid-cols-2",
+  3: "grid-cols-2 md:grid-cols-3 lg:grid-cols-3",
+  4: "grid-cols-2 md:grid-cols-3 lg:grid-cols-4",
+  5: "grid-cols-2 md:grid-cols-3 lg:grid-cols-5",
+  6: "grid-cols-2 md:grid-cols-4 lg:grid-cols-6",
+};
+const SHOP_COLS_STORAGE_KEY = "tw_shop_cols_v1";
 
 interface DisplayItem {
   slug: string;
@@ -52,8 +63,29 @@ export default function ShopPage() {
   const [sellerType, setSellerType] = useState<SellerFilter>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [gridCols, setGridCols] = useState<GridCols>(4);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(SHOP_COLS_STORAGE_KEY));
+      if (GRID_COLS_OPTIONS.includes(saved as GridCols)) {
+        setGridCols(saved as GridCols);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleSetGridCols = (cols: GridCols) => {
+    setGridCols(cols);
+    try {
+      window.localStorage.setItem(SHOP_COLS_STORAGE_KEY, String(cols));
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [liveItems, setLiveItems] = useState<DisplayItem[] | null>(null);
   const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "live" | "demo">(
     isSupabaseConfigured() ? "connecting" : "demo"
@@ -323,7 +355,7 @@ export default function ShopPage() {
                     setSortBy(e.target.value as SortOption);
                     setPage(1);
                   }}
-                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-md py-2 px-3 focus:border-secondary focus:ring-0"
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-md py-2 pl-3 pr-8 focus:border-secondary focus:ring-0"
                 >
                   <option value="newest">Newest</option>
                   <option value="price_asc">Price: Low to High</option>
@@ -370,7 +402,7 @@ export default function ShopPage() {
                 ))}
               </div>
 
-              {/* Compact Secondary Filter Strip */}
+              {/* Compact Secondary Filter Strip + Column Switcher */}
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Condition"
@@ -379,7 +411,7 @@ export default function ShopPage() {
                     setCondition(e.target.value as "all" | "New" | "Used");
                     setPage(1);
                   }}
-                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 px-3 focus:border-secondary focus:ring-0"
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 pl-3 pr-8 focus:border-secondary focus:ring-0"
                 >
                   <option value="all">Condition: All</option>
                   <option value="New">New</option>
@@ -393,7 +425,7 @@ export default function ShopPage() {
                     setSellerType(e.target.value as SellerFilter);
                     setPage(1);
                   }}
-                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 px-3 focus:border-secondary focus:ring-0"
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 pl-3 pr-8 focus:border-secondary focus:ring-0"
                 >
                   <option value="all">Seller: All</option>
                   <option value="official">Official TW</option>
@@ -407,7 +439,7 @@ export default function ShopPage() {
                     setCityFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 px-3 focus:border-secondary focus:ring-0"
+                  className="rounded bg-surface-container border border-outline text-on-surface font-body text-body-sm py-1.5 pl-3 pr-8 focus:border-secondary focus:ring-0"
                 >
                   <option value="all">City: All</option>
                   {availableCities.map((city) => (
@@ -416,6 +448,37 @@ export default function ShopPage() {
                     </option>
                   ))}
                 </select>
+
+                {/* Desktop Grid Column Switcher (2–6) */}
+                <div
+                  role="group"
+                  aria-label="Columns per row"
+                  className="hidden lg:inline-flex items-center gap-0.5 rounded bg-surface-container border border-outline p-1"
+                >
+                  <span
+                    className="inline-flex items-center justify-center px-2 text-on-surface-muted"
+                    aria-hidden="true"
+                  >
+                    <Columns3 className="w-4 h-4" />
+                  </span>
+                  {GRID_COLS_OPTIONS.map((cols) => (
+                    <button
+                      key={cols}
+                      type="button"
+                      aria-label={`${cols} columns`}
+                      aria-pressed={gridCols === cols}
+                      onClick={() => handleSetGridCols(cols)}
+                      className={cn(
+                        "w-7 h-7 rounded-sm font-label text-xs font-semibold tabular-nums transition-colors cursor-pointer",
+                        gridCols === cols
+                          ? "bg-primary text-on-primary"
+                          : "text-on-surface-muted hover:text-on-surface hover:bg-surface-container-high"
+                      )}
+                    >
+                      {cols}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -426,7 +489,13 @@ export default function ShopPage() {
               No items match your current filter.
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 items-stretch">
+            <div
+              className={cn(
+                "grid gap-3 items-stretch",
+                gridCols >= 5 ? "sm:gap-4" : "sm:gap-6",
+                GRID_COLS_CLASS[gridCols]
+              )}
+            >
               {paginated.map((item) => {
                 const isRental = item.listingType === "rental";
                 const detailHref = isRental
@@ -476,8 +545,20 @@ export default function ShopPage() {
                       </span>
                     </div>
 
-                    <div className="p-3 sm:p-4 flex flex-col gap-1 flex-1">
-                      <h2 className="font-title text-sm sm:text-title-md text-on-surface group-hover:text-primary transition-colors line-clamp-2">
+                    <div
+                      className={cn(
+                        "flex flex-col gap-1 flex-1",
+                        gridCols >= 5 ? "p-2.5 sm:p-3" : "p-3 sm:p-4"
+                      )}
+                    >
+                      <h2
+                        className={cn(
+                          "font-title text-on-surface group-hover:text-primary transition-colors line-clamp-2",
+                          gridCols >= 5
+                            ? "text-xs sm:text-sm leading-snug"
+                            : "text-sm sm:text-title-md"
+                        )}
+                      >
                         {item.title}
                       </h2>
                       <p className="font-body text-xs sm:text-body-sm text-on-surface-muted line-clamp-1">
@@ -485,13 +566,20 @@ export default function ShopPage() {
                       </p>
                     </div>
 
-                    <footer className="px-3 sm:px-4 py-2 border-t border-outline flex items-center justify-between gap-2">
+                    <footer
+                      className={cn(
+                        "border-t border-outline flex items-center justify-between gap-1.5",
+                        gridCols >= 5 ? "px-2.5 py-2" : "px-3 sm:px-4 py-2"
+                      )}
+                    >
                       <span
                         className={cn(
-                          "font-title tabular-nums",
+                          "font-title tabular-nums truncate",
                           isRental
-                            ? "px-2 py-0.5 rounded-sm bg-primary text-on-primary font-label text-[11px] uppercase"
-                            : "text-sm sm:text-title-md text-on-surface"
+                            ? "px-1.5 py-0.5 rounded-sm bg-primary text-on-primary font-label text-[10px] uppercase"
+                            : gridCols >= 5
+                              ? "text-xs sm:text-sm text-on-surface"
+                              : "text-sm sm:text-title-md text-on-surface"
                         )}
                       >
                         {isRental
