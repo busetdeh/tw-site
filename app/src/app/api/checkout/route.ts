@@ -368,7 +368,6 @@ export async function POST(request: Request) {
         sub_order_id: rentalSub.id,
         start_date: r.startDate,
         end_date: r.endDate,
-        total_days: r.days,
         daily_rate: r.product.base_price,
         deposit_amount: unitDeposit,
         rental_status: "reserved",
