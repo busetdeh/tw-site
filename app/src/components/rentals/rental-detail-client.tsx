@@ -21,6 +21,13 @@ export interface RentalDetailData {
   isLive?: boolean;
 }
 
+function addDays(dateStr: string, count: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const dt = new Date(Date.UTC(y, m - 1, d + count));
+  return dt.toISOString().slice(0, 10);
+}
+
 export function RentalDetailClient({ unit }: { unit: RentalDetailData }) {
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
@@ -162,7 +169,16 @@ export function RentalDetailClient({ unit }: { unit: RentalDetailData }) {
               <input
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  setStartDate(nextStart);
+                  if (nextStart) {
+                    const nextMinEnd = addDays(nextStart, 1);
+                    if (!endDate || endDate < nextMinEnd) {
+                      setEndDate(nextMinEnd);
+                    }
+                  }
+                }}
                 className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
               />
             </label>
@@ -171,8 +187,12 @@ export function RentalDetailClient({ unit }: { unit: RentalDetailData }) {
               <input
                 type="date"
                 value={endDate}
-                min={startDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                min={addDays(startDate, 1)}
+                onChange={(e) => {
+                  const nextEnd = e.target.value;
+                  const minEnd = addDays(startDate, 1);
+                  setEndDate(nextEnd && nextEnd < minEnd ? minEnd : nextEnd);
+                }}
                 className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
               />
             </label>
