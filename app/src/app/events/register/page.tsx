@@ -153,7 +153,17 @@ export default function EventRegisterPage() {
         return;
       }
 
-      setSubmittedQr((data as { qr_code_ref: string }).qr_code_ref);
+      const ticketCode = (data as { qr_code_ref: string }).qr_code_ref;
+      setSubmittedQr(ticketCode);
+      fetch("/api/notifications/event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: "event_registered",
+          eventId: chosenEvent.id,
+          ticketCode,
+        }),
+      }).catch(() => {});
     } catch {
       setErrorMsg("Gagal mendaftar event. Silakan coba lagi.");
     } finally {

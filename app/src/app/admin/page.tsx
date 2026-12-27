@@ -319,6 +319,16 @@ export default function AdminOperationsPage() {
     setDecisions((d) => ({ ...d, [row.id]: decision }));
     setQueue((prev) => prev.filter((item) => item.id !== row.id));
     window.dispatchEvent(new Event("tw:admin-moderation-updated"));
+    fetch("/api/notifications/event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "product_moderation",
+        productId: row.id,
+        decision: decision === "Approved" ? "approved" : "rejected",
+        note,
+      }),
+    }).catch(() => {});
   };
 
   const handleRentalStatusChange = async (

@@ -141,6 +141,15 @@ export default function AdminRepairBookingsPage() {
         item.id === row.id ? { ...item, status: nextStatus } : item
       )
     );
+    fetch("/api/notifications/event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "repair_booking",
+        bookingId: row.id,
+        status: nextStatus,
+      }),
+    }).catch(() => {});
     showToast(`Status ${row.bookingCode} diubah ke ${nextStatus.replace("_", " ")}`);
   };
 

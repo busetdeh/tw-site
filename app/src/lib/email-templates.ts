@@ -349,3 +349,126 @@ export function rentalStatusEmail(params: {
     }),
   };
 }
+
+export function eventRegistrationEmail(params: {
+  participantName: string;
+  eventTitle: string;
+  eventDate?: string | null;
+  eventLocation?: string | null;
+  ticketCode: string;
+}) {
+  return {
+    subject: `Tiket Event Dikonfirmasi — ${params.eventTitle} (${params.ticketCode})`,
+    ...renderTwEmail({
+      badge: "Tiket Event",
+      title: `Registrasi ${params.eventTitle} Berhasil!`,
+      greeting: `Halo ${params.participantName},`,
+      intro: "Pendaftaran event Anda telah kami terima. Simpan kode tiket di bawah untuk proses check-in QR di lokasi acara.",
+      details: [
+        { label: "Event", value: params.eventTitle },
+        { label: "Kode Tiket", value: params.ticketCode },
+        ...(params.eventDate ? [{ label: "Tanggal", value: params.eventDate }] : []),
+        ...(params.eventLocation ? [{ label: "Lokasi", value: params.eventLocation }] : []),
+      ],
+      ctaLabel: "Lihat Event",
+      ctaUrl: `${DEFAULT_APP_URL}/events`,
+      accentColor: "#10b981",
+    }),
+  };
+}
+
+export function repairBookingEmail(params: {
+  pilotName: string;
+  bookingCode: string;
+  serviceType: string;
+  scheduledAt?: string | null;
+  status: string;
+  estimatedFee?: number;
+}) {
+  const isNew = params.status === "booked";
+  const statusMap: Record<string, { badge: string; title: string; accent: string }> = {
+    booked: { badge: "Booking Diterima", title: `Booking Repair #${params.bookingCode} Diterima`, accent: "#f59e0b" },
+    in_progress: { badge: "Sedang Dikerjakan", title: `Rig Anda Sedang Ditangani (#${params.bookingCode})`, accent: "#3b82f6" },
+    done: { badge: "Selesai", title: `Repair #${params.bookingCode} Selesai!`, accent: "#10b981" },
+    cancelled: { badge: "Dibatalkan", title: `Booking Repair #${params.bookingCode} Dibatalkan`, accent: "#e11d48" },
+  };
+  const copy = statusMap[params.status] || {
+    badge: "Update Repair",
+    title: `Update Booking #${params.bookingCode}`,
+    accent: "#f59e0b",
+  };
+  return {
+    subject: copy.title,
+    ...renderTwEmail({
+      badge: copy.badge,
+      title: copy.title,
+      greeting: `Halo ${params.pilotName},`,
+      intro: isNew
+        ? "Permintaan servis / coaching FPV Anda telah masuk. Tim teknisi Throttle Warriors akan segera mengonfirmasi jadwal."
+        : `Status booking servis Anda telah diperbarui menjadi: ${params.status.replace(/_/g, " ").toUpperCase()}.`,
+      details: [
+        { label: "Kode Booking", value: params.bookingCode },
+        { label: "Layanan", value: params.serviceType },
+        ...(params.scheduledAt ? [{ label: "Jadwal", value: params.scheduledAt }] : []),
+        ...(params.estimatedFee ? [{ label: "Estimasi Biaya", value: formatIdr(params.estimatedFee) }] : []),
+      ],
+      ctaLabel: "Lihat Repair Booking",
+      ctaUrl: `${DEFAULT_APP_URL}/repair-booking`,
+      accentColor: copy.accent,
+    }),
+  };
+}
+
+export function productModerationEmail(params: {
+  sellerName: string;
+  productName: string;
+  decision: "approved" | "rejected";
+  note?: string | null;
+}) {
+  const approved = params.decision === "approved";
+  return {
+    subject: approved
+      ? `Listing Disetujui — ${params.productName}`
+      : `Listing Perlu Revisi — ${params.productName}`,
+    ...renderTwEmail({
+      badge: approved ? "Listing Live" : "Ditolak Moderasi",
+      title: approved
+        ? `${params.productName} Sudah Tayang!`
+        : `${params.productName} Belum Dapat Ditayangkan`,
+      greeting: `Halo ${params.sellerName},`,
+      intro: approved
+        ? "Kabar baik! Produk Anda telah disetujui oleh admin dan sekarang tampil live di marketplace Throttle Warriors."
+        : "Listing produk Anda ditolak pada tahap moderasi admin. Silakan periksa catatan di bawah lalu perbarui listing Anda.",
+      note: !approved ? params.note?.trim() || "Pastikan foto, deskripsi, dan harga sudah sesuai ketentuan." : undefined,
+      ctaLabel: approved ? "Lihat Marketplace" : "Kelola Listing Saya",
+      ctaUrl: approved ? `${DEFAULT_APP_URL}/shop` : `${DEFAULT_APP_URL}/dashboard/selling`,
+      accentColor: approved ? "#10b981" : "#e11d48",
+    }),
+  };
+}
+
+export function sellerPayoutEmail(params: {
+  sellerName: string;
+  netAmount: number;
+  grossAmount: number;
+  platformFee: number;
+  proofUrl?: string | null;
+}) {
+  return {
+    subject: `Payout Ditransfer — ${formatIdr(params.netAmount)}`,
+    ...renderTwEmail({
+      badge: "Payout Selesai",
+      title: `Dana Penjualan ${formatIdr(params.netAmount)} Telah Ditransfer`,
+      greeting: `Halo ${params.sellerName},`,
+      intro: "Admin Throttle Warriors telah menyelesaikan transfer pencairan dana penjualan ke rekening yang terdaftar di profil Anda.",
+      details: [
+        { label: "Total Penjualan", value: formatIdr(params.grossAmount) },
+        { label: "Biaya Platform", value: formatIdr(params.platformFee) },
+        { label: "Dana Diterima", value: formatIdr(params.netAmount) },
+      ],
+      ctaLabel: params.proofUrl ? "Lihat Bukti Transfer" : "Buka Dashboard Seller",
+      ctaUrl: params.proofUrl || `${DEFAULT_APP_URL}/dashboard/selling`,
+      accentColor: "#10b981",
+    }),
+  };
+}

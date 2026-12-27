@@ -82,7 +82,17 @@ export default function RepairBookingPage() {
         return;
       }
 
-      setBookingCode((data as { booking_code: string }).booking_code);
+      const code = (data as { booking_code: string }).booking_code;
+      setBookingCode(code);
+      fetch("/api/notifications/event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: "repair_booking",
+          bookingCode: code,
+          status: "booked",
+        }),
+      }).catch(() => {});
     } catch {
       setErrorMsg("Gagal mengirim booking repair. Silakan coba lagi.");
     } finally {

@@ -152,6 +152,14 @@ export default function AdminPayoutsPage() {
         r.id === row.id ? { ...r, status: "transferred", paidAt: new Date().toISOString() } : r
       )
     );
+    fetch("/api/notifications/event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "seller_payout",
+        payoutId: row.id,
+      }),
+    }).catch(() => {});
     showToast("Payout berhasil ditandai transferred");
   };
 
