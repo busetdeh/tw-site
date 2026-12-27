@@ -28,13 +28,25 @@ function addDays(dateStr: string, count: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
-export function RentalDetailClient({ unit }: { unit: RentalDetailData }) {
+export function RentalDetailClient({
+  unit,
+  initialStartDate,
+}: {
+  unit: RentalDetailData;
+  initialStartDate?: string;
+}) {
   const [startDate, setStartDate] = useState(() => {
+    if (initialStartDate && /^\d{4}-\d{2}-\d{2}$/.test(initialStartDate)) {
+      return initialStartDate;
+    }
     const d = new Date();
     d.setDate(d.getDate() + 2);
     return d.toISOString().slice(0, 10);
   });
   const [endDate, setEndDate] = useState(() => {
+    if (initialStartDate && /^\d{4}-\d{2}-\d{2}$/.test(initialStartDate)) {
+      return addDays(initialStartDate, 1);
+    }
     const d = new Date();
     d.setDate(d.getDate() + 5);
     return d.toISOString().slice(0, 10);

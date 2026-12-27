@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { Loader2, Plus, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
@@ -77,15 +78,50 @@ const STATUS_OPTIONS: { value: RentalStatus; label: string }[] = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+function addDays(dateStr: string, count: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const dt = new Date(Date.UTC(y, m - 1, d + count));
+  return dt.toISOString().slice(0, 10);
+}
+
+interface RentalProductOption {
+  id: string;
+  name: string;
+  dailyRate: number;
+  depositAmount: number;
+}
+
+interface PilotOption {
+  id: string;
+  callsign: string;
+  fullName: string;
+}
+
 export default function AdminRentalsPage() {
-  const { profile, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [rows, setRows] = useState<RentalRow[]>(DEMO_RENTALS);
+  const [rentalProducts, setRentalProducts] = useState<RentalProductOption[]>([]);
+  const [pilots, setPilots] = useState<PilotOption[]>([]);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "active" | "completed">("all");
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Create Booking Modal state
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [savingBooking, setSavingBooking] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [formProductId, setFormProductId] = useState("");
+  const [formRenterId, setFormRenterId] = useState("");
+  const [formStartDate, setFormStartDate] = useState("");
+  const [formEndDate, setFormEndDate] = useState("");
+  const [formDailyRate, setFormDailyRate] = useState(0);
+  const [formDeposit, setFormDeposit] = useState(200000);
+  const [formStatus, setFormStatus] = useState<RentalStatus>("reserved");
+  const [formNotes, setFormNotes] = useState("");
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -96,18 +132,63 @@ export default function AdminRentalsPage() {
   const fetchRentals = useCallback(async () => {
     if (!isAdmin || !isSupabaseConfigured()) return;
     const supabase = createClient();
-    const { data, error } = await supabase
-      .from("rental_bookings")
-      .select("*, products(name), public_pilots(callsign)")
-      .order("start_date", { ascending: false });
+    const [bookingsRes, productsRes, pilotsRes] = await Promise.all([
+      supabase
+        .from("rental_bookings")
+        .select("*, products(name), public_pilots(callsign)")
+        .order("start_date", { ascending: false }),
+      supabase
+        .from("products")
+        .select("id, name, base_price, deposit_amount")
+        .eq("listing_type", "rental")
+        .order("name", { ascending: true }),
+      supabase
+        .from("public_pilots")
+        .select("id, callsign, full_name")
+        .order("callsign", { ascending: true }),
+    ]);
 
-    if (error || !data || data.length === 0) {
+    if (productsRes.data) {
+      setRentalProducts(
+        (
+          productsRes.data as {
+            id: string;
+            name: string;
+            base_price: number;
+            deposit_amount: number;
+          }[]
+        ).map((p) => ({
+          id: p.id,
+          name: p.name,
+          dailyRate: p.base_price,
+          depositAmount: p.deposit_amount > 0 ? p.deposit_amount : 200000,
+        }))
+      );
+    }
+
+    if (pilotsRes.data) {
+      setPilots(
+        (
+          pilotsRes.data as {
+            id: string;
+            callsign: string;
+            full_name: string | null;
+          }[]
+        ).map((p) => ({
+          id: p.id,
+          callsign: p.callsign,
+          fullName: p.full_name || p.callsign,
+        }))
+      );
+    }
+
+    if (bookingsRes.error) {
       setUsingLiveData(false);
       return;
     }
 
     const mapped: RentalRow[] = (
-      data as (RentalBooking & {
+      (bookingsRes.data ?? []) as (RentalBooking & {
         products?: { name: string } | null;
         public_pilots?: { callsign: string } | null;
       })[]
@@ -172,11 +253,94 @@ export default function AdminRentalsPage() {
 
   const calendarUnits = useMemo(() => {
     const map = new Map<string, string>();
+    for (const p of rentalProducts) {
+      map.set(p.id, p.name);
+    }
     for (const row of rows) {
       if (!map.has(row.productId)) map.set(row.productId, row.gearName);
     }
     return Array.from(map, ([id, name]) => ({ id, name }));
-  }, [rows]);
+  }, [rows, rentalProducts]);
+
+  const openCreateBookingModal = (date: string, productId: string | null) => {
+    const fallbackStart =
+      date || new Date().toISOString().slice(0, 10);
+    const selectedProd =
+      rentalProducts.find((p) => p.id === productId) ?? rentalProducts[0] ?? null;
+    setFormProductId(selectedProd?.id || productId || calendarUnits[0]?.id || "");
+    setFormRenterId(pilots[0]?.id || user?.id || "");
+    setFormStartDate(fallbackStart);
+    setFormEndDate(addDays(fallbackStart, 1));
+    setFormDailyRate(selectedProd?.dailyRate ?? 150000);
+    setFormDeposit(selectedProd?.depositAmount ?? 200000);
+    setFormStatus("reserved");
+    setFormNotes("");
+    setModalError(null);
+    setBookingModalOpen(true);
+  };
+
+  const handleCreateBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formProductId || !formStartDate || !formEndDate) {
+      setModalError("Unit rental, start date, dan end date wajib diisi.");
+      return;
+    }
+    const minEnd = addDays(formStartDate, 1);
+    if (formEndDate < minEnd) {
+      setModalError("End date minimal 1 hari setelah start date.");
+      return;
+    }
+
+    if (!isAdmin || !isSupabaseConfigured()) {
+      const prod = calendarUnits.find((u) => u.id === formProductId);
+      const startMs = new Date(formStartDate).getTime();
+      const endMs = new Date(formEndDate).getTime();
+      const days = Math.max(1, Math.ceil((endMs - startMs) / 86_400_000));
+      setRows((prev) => [
+        {
+          id: `demo-${Date.now()}`,
+          productId: formProductId,
+          gearName: prod?.name || "Unit Rental",
+          renterCallsign: "@admin",
+          startDate: formStartDate,
+          endDate: formEndDate,
+          totalDays: days,
+          dailyRate: formDailyRate,
+          depositAmount: formDeposit,
+          status: formStatus,
+        },
+        ...prev,
+      ]);
+      setBookingModalOpen(false);
+      showToast("Booking ditambahkan (Demo)");
+      return;
+    }
+
+    setSavingBooking(true);
+    setModalError(null);
+    const supabase = createClient();
+    const { error } = await supabase.from("rental_bookings").insert({
+      product_id: formProductId,
+      renter_id: formRenterId || user?.id,
+      sub_order_id: null,
+      start_date: formStartDate,
+      end_date: formEndDate,
+      daily_rate: Math.max(0, Number(formDailyRate) || 0),
+      deposit_amount: Math.max(0, Number(formDeposit) || 0),
+      rental_status: formStatus,
+      notes: formNotes.trim() || "Manual booking oleh admin",
+    });
+    setSavingBooking(false);
+
+    if (error) {
+      setModalError(error.message);
+      return;
+    }
+
+    setBookingModalOpen(false);
+    showToast("Booking baru berhasil ditambahkan ke kalender!");
+    fetchRentals();
+  };
 
   const calendarBookings = useMemo<RentalCalendarBooking[]>(
     () =>
@@ -218,11 +382,21 @@ export default function AdminRentalsPage() {
                 Pantau jadwal sewa, serah terima unit, serta verifikasi pengembalian deposit wajib.
               </p>
             </div>
-            {toast && (
-              <span className="px-3 py-1.5 rounded-sm bg-secondary text-on-secondary font-label text-label-sm uppercase">
-                {toast}
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openCreateBookingModal("", null)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Tambah Booking
+              </button>
+              {toast && (
+                <span className="px-3 py-1.5 rounded-sm bg-secondary text-on-secondary font-label text-label-sm uppercase">
+                  {toast}
+                </span>
+              )}
+            </div>
           </div>
 
           {errorMsg && (
@@ -252,9 +426,13 @@ export default function AdminRentalsPage() {
             units={calendarUnits}
             bookings={calendarBookings}
             title="KALENDER JADWAL SEWA"
-            description="Tanggal merah berarti unit sudah dibooking. Klik tanggal untuk melihat penyewa dan status booking-nya."
+            description="Tanggal merah berarti unit sudah dibooking. Klik tanggal untuk melihat detail atau menambahkan booking baru."
             showRenter
             showStatus
+            bookActionLabel="Tambah Booking di Tanggal Ini"
+            onBookDate={(date, productId) =>
+              openCreateBookingModal(date, productId)
+            }
           />
 
           <div className="flex flex-wrap gap-2">
@@ -322,6 +500,199 @@ export default function AdminRentalsPage() {
             </table>
           </div>
       </AdminShell>
+
+      {/* Admin Create Booking Modal */}
+      {bookingModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-booking-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !savingBooking) {
+              setBookingModalOpen(false);
+            }
+          }}
+        >
+          <form
+            onSubmit={handleCreateBooking}
+            className="w-full max-w-md rounded-lg bg-surface-container border border-outline-strong shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-outline">
+              <h2
+                id="admin-booking-modal-title"
+                className="font-headline text-base uppercase text-on-surface"
+              >
+                Tambah Booking Rental
+              </h2>
+              <button
+                type="button"
+                disabled={savingBooking}
+                onClick={() => setBookingModalOpen(false)}
+                aria-label="Tutup form booking"
+                className="p-1.5 rounded border border-outline hover:border-outline-strong text-on-surface-muted hover:text-on-surface cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 flex flex-col gap-3.5 overflow-y-auto">
+              {modalError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded bg-primary/15 border border-primary/50 text-xs text-primary"
+                >
+                  {modalError}
+                </div>
+              )}
+
+              <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                Unit Rental
+                <select
+                  required
+                  value={formProductId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setFormProductId(id);
+                    const found = rentalProducts.find((p) => p.id === id);
+                    if (found) {
+                      setFormDailyRate(found.dailyRate);
+                      setFormDeposit(found.depositAmount);
+                    }
+                  }}
+                  className="rounded bg-surface-deep border border-outline text-sm text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
+                >
+                  {calendarUnits.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {pilots.length > 0 && (
+                <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                  Penyewa (Pilot)
+                  <select
+                    required
+                    value={formRenterId}
+                    onChange={(e) => setFormRenterId(e.target.value)}
+                    className="rounded bg-surface-deep border border-outline text-sm text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
+                  >
+                    {pilots.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        @{p.callsign} — {p.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                  Start Date
+                  <input
+                    type="date"
+                    required
+                    value={formStartDate}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setFormStartDate(nextStart);
+                      if (nextStart) {
+                        const minEnd = addDays(nextStart, 1);
+                        if (!formEndDate || formEndDate < minEnd) {
+                          setFormEndDate(minEnd);
+                        }
+                      }
+                    }}
+                    className="rounded bg-surface-deep border border-outline text-sm text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                  End Date
+                  <input
+                    type="date"
+                    required
+                    value={formEndDate}
+                    min={addDays(formStartDate, 1)}
+                    onChange={(e) => {
+                      const nextEnd = e.target.value;
+                      const minEnd = addDays(formStartDate, 1);
+                      setFormEndDate(nextEnd && nextEnd < minEnd ? minEnd : nextEnd);
+                    }}
+                    className="rounded bg-surface-deep border border-outline text-sm text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                  Harga / Hari (Rp)
+                  <input
+                    type="number"
+                    min={0}
+                    value={formDailyRate}
+                    onChange={(e) => setFormDailyRate(Number(e.target.value))}
+                    className="rounded bg-surface-deep border border-outline text-sm text-on-surface px-3 py-2 tabular-nums focus:border-secondary focus:ring-0"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                  Deposit (Rp)
+                  <input
+                    type="number"
+                    min={0}
+                    value={formDeposit}
+                    onChange={(e) => setFormDeposit(Number(e.target.value))}
+                    className="rounded bg-surface-deep border border-outline text-sm text-on-surface px-3 py-2 tabular-nums focus:border-secondary focus:ring-0"
+                  />
+                </label>
+              </div>
+
+              <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                Status Awal
+                <select
+                  value={formStatus}
+                  onChange={(e) => setFormStatus(e.target.value as RentalStatus)}
+                  className="rounded bg-surface-deep border border-outline text-sm text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
+                >
+                  <option value="reserved">Reserved</option>
+                  <option value="picked_up">Picked Up</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                Catatan (Opsional)
+                <input
+                  type="text"
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  placeholder="cth: Booking via WA / Event TW"
+                  className="rounded bg-surface-deep border border-outline text-sm text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
+                />
+              </label>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-outline bg-surface-deep flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingBooking}
+                onClick={() => setBookingModalOpen(false)}
+                className="px-3.5 py-2 rounded border border-outline-strong text-xs font-semibold uppercase text-on-surface cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingBooking}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+              >
+                {savingBooking && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Simpan Booking
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <Footer />
     </div>

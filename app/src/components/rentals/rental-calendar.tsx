@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface RentalCalendarUnit {
@@ -25,6 +25,8 @@ interface RentalCalendarProps {
   description?: string;
   showRenter?: boolean;
   showStatus?: boolean;
+  onBookDate?: (date: string, productId: string | null) => void;
+  bookActionLabel?: string;
   className?: string;
 }
 
@@ -118,6 +120,8 @@ export function RentalCalendar({
   description = "Tanggal yang sudah dibooking ditandai merah. Klik tanggal untuk melihat detail unit.",
   showRenter = false,
   showStatus = false,
+  onBookDate,
+  bookActionLabel = "Booking dari Tanggal Ini",
   className,
 }: RentalCalendarProps) {
   const [unitFilter, setUnitFilter] = useState("all");
@@ -418,10 +422,27 @@ export function RentalCalendar({
 
       <div className="rounded-md border border-outline bg-surface p-3 sm:p-4">
         {selectedDay ? (
-          <div className="flex flex-col gap-2">
-            <p className="font-headline text-headline-sm uppercase text-on-surface">
-              {formatLongDate(selectedDay)}
-            </p>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-headline text-headline-sm uppercase text-on-surface">
+                {formatLongDate(selectedDay)}
+              </p>
+              {onBookDate && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onBookDate(
+                      selectedDay,
+                      activeUnitId === "all" ? null : activeUnitId
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {bookActionLabel}
+                </button>
+              )}
+            </div>
 
             {selectedDayBookings.length === 0 ? (
               <p className="text-sm text-on-surface-muted">

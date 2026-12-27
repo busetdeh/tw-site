@@ -80,12 +80,18 @@ async function loadRentalUnit(slug: string): Promise<RentalDetailData | null> {
 
 export default async function RentalDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ start?: string }>;
 }) {
   const { slug } = await params;
+  const { start } = await searchParams;
   const unit = await loadRentalUnit(slug);
   if (!unit) notFound();
+
+  const initialStartDate =
+    start && /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : undefined;
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -104,7 +110,7 @@ export default async function RentalDetailPage({
           </span>
         </div>
 
-        <RentalDetailClient unit={unit} />
+        <RentalDetailClient unit={unit} initialStartDate={initialStartDate} />
       </main>
       <Footer />
     </div>

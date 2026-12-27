@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ShieldAlert } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, ShieldAlert, X } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { Pagination } from "@/components/ui/pagination";
@@ -67,6 +68,7 @@ const DEMO_RENTAL_BOOKINGS: RentalCalendarBooking[] = [
 ];
 
 export default function StreamerGearRentalPage() {
+  const router = useRouter();
   const [units, setUnits] = useState<RentalUnit[]>(INITIAL_UNITS);
   const [bookings, setBookings] = useState<RentalCalendarBooking[]>(() =>
     isSupabaseConfigured() ? [] : DEMO_RENTAL_BOOKINGS
@@ -74,6 +76,7 @@ export default function StreamerGearRentalPage() {
   const [calendarError, setCalendarError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [unitPage, setUnitPage] = useState(1);
+  const [pickerDate, setPickerDate] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
@@ -186,7 +189,25 @@ export default function StreamerGearRentalPage() {
             halaman nanti.
           </div>
         ) : (
-          <RentalCalendar units={calendarUnits} bookings={calendarBookings} />
+          <RentalCalendar
+            units={calendarUnits}
+            bookings={calendarBookings}
+            bookActionLabel="Booking Tanggal Ini"
+            onBookDate={(date, productId) => {
+              if (productId) {
+                const target = units.find((u) => u.id === productId);
+                if (target) {
+                  router.push(`/rentals/${target.slug}?start=${date}`);
+                  return;
+                }
+              }
+              if (units.length === 1) {
+                router.push(`/rentals/${units[0].slug}?start=${date}`);
+                return;
+              }
+              setPickerDate(date);
+            }}
+          />
         )}
 
         {/* All Rental Units Grid */}
@@ -291,6 +312,87 @@ export default function StreamerGearRentalPage() {
           onPageChange={setUnitPage}
         />
       </main>
+
+      {/* Unit Picker Modal when booking from calendar with "Semua Unit" selected */}
+      {pickerDate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rental-picker-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPickerDate(null);
+          }}
+        >
+          <div className="w-full max-w-md rounded-lg bg-surface-container border border-outline-strong shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-outline">
+              <div>
+                <h2
+                  id="rental-picker-title"
+                  className="font-headline text-base uppercase text-on-surface"
+                >
+                  Pilih Unit Sewa
+                </h2>
+                <p className="text-xs text-on-surface-muted tabular-nums">
+                  Mulai tanggal {pickerDate}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerDate(null)}
+                aria-label="Tutup pilihan unit"
+                className="p-1.5 rounded border border-outline hover:border-outline-strong text-on-surface-muted hover:text-on-surface cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 flex flex-col gap-2 overflow-y-auto">
+              {units.map((unit) => {
+                const blocked = calendarBookings.some(
+                  (b) =>
+                    b.productId === unit.id &&
+                    b.startDate <= pickerDate &&
+                    b.endDate >= pickerDate
+                );
+                return (
+                  <button
+                    key={unit.id}
+                    type="button"
+                    disabled={blocked}
+                    onClick={() => {
+                      setPickerDate(null);
+                      router.push(`/rentals/${unit.slug}?start=${pickerDate}`);
+                    }}
+                    className={`w-full p-3 rounded-md border text-left flex items-center justify-between gap-3 transition-colors ${
+                      blocked
+                        ? "border-outline bg-surface-deep opacity-55 cursor-not-allowed"
+                        : "border-outline bg-surface hover:border-primary cursor-pointer"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-on-surface truncate">
+                        {unit.title}
+                      </p>
+                      <p className="text-xs text-on-surface-muted tabular-nums">
+                        {formatRupiah(unit.price)} / hari
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase shrink-0 ${
+                        blocked
+                          ? "bg-primary/20 text-primary"
+                          : "bg-emerald-500/20 text-emerald-400"
+                      }`}
+                    >
+                      {blocked ? "Booked" : "Pilih"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>
