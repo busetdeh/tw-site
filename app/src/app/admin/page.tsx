@@ -1,9 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
+import {
+  SalesCurveChart,
+  type SalesChartPoint,
+  type SalesRangeDays,
+} from "@/components/admin/sales-curve-chart";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
@@ -70,6 +75,47 @@ const RENTAL_STATUS_LABELS: { value: RentalStatus; label: string }[] = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+function toLocalDateKey(isoOrDate: string | Date): string {
+  const d = typeof isoOrDate === "string" ? new Date(isoOrDate) : isoOrDate;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function buildDateBuckets(days: number): SalesChartPoint[] {
+  const out: SalesChartPoint[] = [];
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    out.push({
+      date: toLocalDateKey(d),
+      label: d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }),
+      merch: 0,
+      rental: 0,
+      seller: 0,
+    });
+  }
+  return out;
+}
+
+function buildDemoSalesSeries(days: SalesRangeDays): SalesChartPoint[] {
+  const buckets = buildDateBuckets(days);
+  return buckets.map((b, idx) => {
+    const wave = (Math.sin(idx * 0.65) + 1) * 0.5;
+    const wave2 = (Math.cos(idx * 0.45 + 1.1) + 1) * 0.5;
+    const wave3 = (Math.sin(idx * 0.9 + 2.2) + 1) * 0.5;
+    return {
+      ...b,
+      merch: Math.round((200_000 + wave * 650_000) / 10_000) * 10_000,
+      rental: Math.round((150_000 + wave2 * 800_000) / 10_000) * 10_000,
+      seller: Math.round((100_000 + wave3 * 950_000) / 10_000) * 10_000,
+    };
+  });
+}
+
 function formatCompactRupiah(amount: number): string {
   if (amount >= 1_000_000) {
     return `Rp ${(amount / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
@@ -112,6 +158,8 @@ export default function AdminOperationsPage() {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [busyRentalId, setBusyRentalId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [salesRange, setSalesRange] = useState<SalesRangeDays>(30);
+  const [rawSales90d, setRawSales90d] = useState<SalesChartPoint[] | null>(null);
 
   const fetchAdminData = useCallback(async () => {
     if (!isSupabaseConfigured()) {
@@ -146,27 +194,92 @@ export default function AdminOperationsPage() {
       monthStart.setDate(1);
       monthStart.setHours(0, 0, 0, 0);
 
-      const [pendingRes, rentalsRes, ordersRes, payoutsRes] = await Promise.all([
-        supabase
-          .from("products")
-          .select("*")
-          .eq("moderation_status", "pending_review")
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("rental_bookings")
-          .select("*")
-          .order("start_date", { ascending: true })
-          .limit(25),
-        supabase
-          .from("orders")
-          .select("total_amount, created_at")
-          .eq("payment_status", "paid")
-          .gte("created_at", monthStart.toISOString()),
-        supabase
-          .from("seller_payouts")
-          .select("net_amount")
-          .eq("payout_status", "pending"),
-      ]);
+      const sales90Start = new Date();
+      sales90Start.setDate(sales90Start.getDate() - 89);
+      sales90Start.setHours(0, 0, 0, 0);
+
+      const [pendingRes, rentalsRes, ordersRes, payoutsRes, salesOrdersRes] =
+        await Promise.all([
+          supabase
+            .from("products")
+            .select("*")
+            .eq("moderation_status", "pending_review")
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("rental_bookings")
+            .select("*")
+            .order("start_date", { ascending: true })
+            .limit(25),
+          supabase
+            .from("orders")
+            .select("total_amount, created_at")
+            .eq("payment_status", "paid")
+            .gte("created_at", monthStart.toISOString()),
+          supabase
+            .from("seller_payouts")
+            .select("net_amount")
+            .eq("payout_status", "pending"),
+          supabase
+            .from("orders")
+            .select("id, created_at")
+            .eq("payment_status", "paid")
+            .gte("created_at", sales90Start.toISOString()),
+        ]);
+
+      // Build 90-day sales curve series by listing_type (official_merch, rental, sparepart/seller)
+      const buckets90 = buildDateBuckets(90);
+      const bucketMap = new Map(buckets90.map((b) => [b.date, b]));
+      const paidOrders90 = (salesOrdersRes.data ?? []) as {
+        id: string;
+        created_at: string;
+      }[];
+      if (paidOrders90.length > 0) {
+        const orderDateMap = new Map(
+          paidOrders90.map((o) => [o.id, toLocalDateKey(o.created_at)])
+        );
+        const orderIds90 = paidOrders90.map((o) => o.id);
+        const { data: subRows90 } = await supabase
+          .from("sub_orders")
+          .select("id, order_id")
+          .in("order_id", orderIds90);
+
+        const subs90 = (subRows90 ?? []) as { id: string; order_id: string }[];
+        if (subs90.length > 0) {
+          const subOrderMap = new Map(subs90.map((s) => [s.id, s.order_id]));
+          const subIds90 = subs90.map((s) => s.id);
+          const { data: itemRows90 } = await supabase
+            .from("order_items")
+            .select("sub_order_id, quantity, unit_price, products(listing_type)")
+            .in("sub_order_id", subIds90);
+
+          for (const it of (itemRows90 ?? []) as {
+            sub_order_id: string;
+            quantity: number;
+            unit_price: number;
+            products?: { listing_type?: string } | { listing_type?: string }[] | null;
+          }[]) {
+            const ordId = subOrderMap.get(it.sub_order_id);
+            const dateKey = ordId ? orderDateMap.get(ordId) : undefined;
+            const bucket = dateKey ? bucketMap.get(dateKey) : undefined;
+            if (!bucket) continue;
+
+            const prodRel = Array.isArray(it.products)
+              ? it.products[0]
+              : it.products;
+            const listingType = prodRel?.listing_type || "sparepart";
+            const amount = Number(it.unit_price || 0) * Number(it.quantity || 0);
+
+            if (listingType === "official_merch") {
+              bucket.merch += amount;
+            } else if (listingType === "rental") {
+              bucket.rental += amount;
+            } else {
+              bucket.seller += amount;
+            }
+          }
+        }
+      }
+      setRawSales90d(buckets90);
 
       // Resolve seller callsigns for pending queue
       if (pendingRes.data) {
@@ -397,6 +510,13 @@ export default function AdminOperationsPage() {
     (r) => r.status === "reserved" || r.status === "picked_up"
   ).length;
 
+  const chartData = useMemo(() => {
+    if (usingLiveData && rawSales90d) {
+      return rawSales90d.slice(-salesRange);
+    }
+    return buildDemoSalesSeries(salesRange);
+  }, [usingLiveData, rawSales90d, salesRange]);
+
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
@@ -475,6 +595,15 @@ export default function AdminOperationsPage() {
             </div>
           ))}
         </section>
+
+        {/* Sales Curve Chart */}
+        <SalesCurveChart
+          data={chartData}
+          range={salesRange}
+          onRangeChange={setSalesRange}
+          isLive={usingLiveData}
+          loading={refreshing}
+        />
 
         {/* Split Operations */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
