@@ -235,6 +235,15 @@ function PickupScannerContent() {
       setErrorMsg(error.message);
       return;
     }
+    fetch("/api/notifications/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "completed",
+        orderId: detail.order.id,
+        isSelfPickup: true,
+      }),
+    }).catch(() => {});
     showToast("Self-pickup berhasil dikonfirmasi selesai!");
     lookupOrder(detail.order.order_number);
   };
@@ -267,6 +276,15 @@ function PickupScannerContent() {
     }
 
     setBusyKey(null);
+    fetch("/api/notifications/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "rental_status",
+        bookingId: booking.id,
+        rentalStatus: nextStatus,
+      }),
+    }).catch(() => {});
     showToast(
       nextStatus === "picked_up"
         ? "Serah terima unit rental berhasil dicatat!"

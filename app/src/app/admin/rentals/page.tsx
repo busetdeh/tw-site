@@ -244,6 +244,22 @@ export default function AdminRentalsPage() {
     setRows((prev) =>
       prev.map((r) => (r.id === row.id ? { ...r, status: nextStatus } : r))
     );
+    if (
+      nextStatus === "picked_up" ||
+      nextStatus === "returned" ||
+      nextStatus === "deposit_refunded" ||
+      nextStatus === "deposit_forfeited"
+    ) {
+      fetch("/api/notifications/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: "rental_status",
+          bookingId: row.id,
+          rentalStatus: nextStatus,
+        }),
+      }).catch(() => {});
+    }
     showToast("Status rental diperbarui");
   };
 

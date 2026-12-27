@@ -9,6 +9,7 @@ export interface SendNotificationPayload {
   target?: string | null;
   title: string;
   body: string;
+  html?: string;
 }
 
 /**
@@ -54,6 +55,7 @@ export async function queueNotification(payload: SendNotificationPayload) {
           to: [payload.target],
           subject: payload.title,
           text: payload.body,
+          ...(payload.html ? { html: payload.html } : {}),
         }),
       });
       status = res.ok ? "sent" : "failed";

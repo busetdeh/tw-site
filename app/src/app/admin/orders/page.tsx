@@ -298,6 +298,17 @@ export default function AdminOrdersPage() {
 
     setBusyKey(null);
     window.dispatchEvent(new CustomEvent("tw:admin-orders-updated"));
+    fetch("/api/notifications/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "approved",
+        orderId: order.id,
+        isSelfPickup:
+          order.subOrders.length > 0 &&
+          order.subOrders.every((s) => s.isSelfPickup),
+      }),
+    }).catch(() => {});
     showToast(`Order ${order.orderNumber} disetujui (PAID) — siap diproses / diambil.`);
     fetchOrders();
   };
@@ -340,6 +351,15 @@ export default function AdminOrdersPage() {
     setRejectingId(null);
     setRejectReason("");
     window.dispatchEvent(new CustomEvent("tw:admin-orders-updated"));
+    fetch("/api/notifications/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "rejected",
+        orderId: order.id,
+        reason,
+      }),
+    }).catch(() => {});
     showToast(`Order ${order.orderNumber} ditolak (FAILED).`);
     fetchOrders();
   };
@@ -389,6 +409,17 @@ export default function AdminOrdersPage() {
       setErrorMsg(error.message);
       return;
     }
+    fetch("/api/notifications/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "shipped",
+        orderId: order.id,
+        courier: sub.courier,
+        trackingNumber: num,
+        trackingUrl: url || undefined,
+      }),
+    }).catch(() => {});
     showToast(`Resi ${num} untuk Order ${order.orderNumber} tersimpan & status DIKIRIM.`);
     fetchOrders();
   };
@@ -411,6 +442,15 @@ export default function AdminOrdersPage() {
       setErrorMsg(error.message);
       return;
     }
+    fetch("/api/notifications/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "completed",
+        orderId: order.id,
+        isSelfPickup: sub.isSelfPickup,
+      }),
+    }).catch(() => {});
     showToast(`Order ${order.orderNumber} (${sub.sellerLabel}) ditandai SELESAI.`);
     fetchOrders();
   };

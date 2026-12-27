@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
+import { queueNotification } from "@/lib/notifications";
+import {
+  orderCreatedAdminEmail,
+  orderCreatedBuyerEmail,
+} from "@/lib/email-templates";
 import type { Product } from "@/types/database";
 
 interface IncomingCartItem {
@@ -391,6 +396,53 @@ export async function POST(request: Request) {
           { status: 409 }
         );
       }
+    }
+
+    // Fire branded email notifications (non-blocking)
+    const emailTasks: Promise<unknown>[] = [];
+    if (shippingAddress.email && shippingAddress.email.includes("@")) {
+      const buyerMsg = orderCreatedBuyerEmail({
+        buyerName: shippingAddress.full_name,
+        orderNumber: orderRow.order_number,
+        totalAmount,
+        paymentMethod,
+        hasProof: Boolean(paymentProofUrl),
+      });
+      emailTasks.push(
+        queueNotification({
+          recipientId: user.id,
+          channel: "email",
+          eventType: "order_created",
+          target: shippingAddress.email,
+          title: buyerMsg.subject,
+          body: buyerMsg.text,
+          html: buyerMsg.html,
+        })
+      );
+    }
+    const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
+    if (adminEmail && adminEmail.includes("@")) {
+      const adminMsg = orderCreatedAdminEmail({
+        buyerName: shippingAddress.full_name,
+        buyerWhatsapp: shippingAddress.whatsapp,
+        orderNumber: orderRow.order_number,
+        totalAmount,
+        paymentMethod,
+        hasProof: Boolean(paymentProofUrl),
+      });
+      emailTasks.push(
+        queueNotification({
+          channel: "email",
+          eventType: "order_created_admin",
+          target: adminEmail,
+          title: adminMsg.subject,
+          body: adminMsg.text,
+          html: adminMsg.html,
+        })
+      );
+    }
+    if (emailTasks.length > 0) {
+      await Promise.allSettled(emailTasks);
     }
 
     return NextResponse.json({
