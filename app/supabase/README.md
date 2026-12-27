@@ -58,3 +58,9 @@ Gunakan helper `uploadUserImage()` di `src/lib/supabase/storage.ts`. Gambar otom
 ## 7. News & Events Blog
 
 Halaman blog tersedia di `/news` dan membaca artikel published dari tabel `news_posts`. Jika project Supabase belum memiliki tabel ini, jalankan migration [20261222_news_posts.sql](./migrations/20261222_news_posts.sql) melalui SQL Editor.
+
+## 8. Pilot Management (Ban / Delete)
+
+Jalankan migration [20261227_pilot_management.sql](./migrations/20261227_pilot_management.sql) di **Supabase SQL Editor**. Migration ini menambahkan status banned/soft-delete pada `profiles`, menyembunyikan pilot tersebut dari `public_pilots`, dan menyembunyikan seluruh thread/balasan community feed mereka.
+
+Setelah migration dijalankan, buka `/admin/pilots` untuk CRUD pilot: tambah, detail, edit, ban/unban, hapus, dan pulihkan. Halaman `/admin/members` lama otomatis diarahkan ke `/admin/pilots`.

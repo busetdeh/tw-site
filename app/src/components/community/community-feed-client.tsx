@@ -156,8 +156,8 @@ export function CommunityFeedClient() {
 
       const [profilesRes, likesRes] = await Promise.all([
         supabase
-          .from("profiles")
-          .select("id, callsign, full_name, city_name, avatar_url, is_seller_verified, role")
+          .from("public_pilots")
+          .select("id, callsign, full_name, city_name, avatar_url, is_seller_verified")
           .in("id", authorIds),
         supabase.from("community_likes").select("post_id, user_id").in("post_id", postIds),
       ]);
@@ -165,6 +165,19 @@ export function CommunityFeedClient() {
       const authorMap = new Map<string, FeedAuthor>();
       for (const p of (profilesRes.data ?? []) as FeedAuthor[]) {
         authorMap.set(p.id, p);
+      }
+
+      // public_pilots only contains active (not banned / not deleted) pilots.
+      // Filter on the client too so admins on this feed also stop seeing
+      // content from banned or deleted authors. If the author lookup itself
+      // failed, keep the rows rather than blanking the whole feed.
+      const visibleRows = profilesRes.error
+        ? rows
+        : rows.filter((r) => authorMap.has(r.author_id));
+      if (visibleRows.length === 0) {
+        setPosts([]);
+        setLoading(false);
+        return;
       }
 
       const likeCountMap = new Map<string, number>();
@@ -175,7 +188,7 @@ export function CommunityFeedClient() {
       }
 
       const views = new Map<string, FeedPostView>();
-      for (const r of rows) {
+      for (const r of visibleRows) {
         views.set(r.id, {
           id: r.id,
           author_id: r.author_id,
@@ -201,7 +214,7 @@ export function CommunityFeedClient() {
       }
 
       const topLevel: FeedPostView[] = [];
-      for (const r of rows) {
+      for (const r of visibleRows) {
         const view = views.get(r.id)!;
         if (r.parent_id && views.has(r.parent_id)) {
           views.get(r.parent_id)!.replies.push(view);

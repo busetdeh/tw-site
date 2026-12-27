@@ -52,6 +52,12 @@ export interface Profile {
   payout_bank_info: PayoutBankAccount[];
   bio: string | null;
   socials: Record<string, string>;
+  is_banned: boolean;
+  banned_at: string | null;
+  banned_by: string | null;
+  ban_reason: string | null;
+  deleted_at: string | null;
+  deleted_by: string | null;
   created_at: string;
   updated_at: string;
 }

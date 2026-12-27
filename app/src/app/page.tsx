@@ -139,6 +139,12 @@ async function loadHomeData() {
         .in("id", threadAuthorIds);
       threadAuthors = (ta ?? []) as typeof threadAuthors;
     }
+    // public_pilots excludes banned/deleted pilots, so also hide their threads
+    // from admins who can otherwise see every row through RLS.
+    const visibleThreadAuthorIds = new Set(threadAuthors.map((p) => p.id));
+    const visibleThreads = rawThreads.filter((t) =>
+      visibleThreadAuthorIds.has(t.author_id)
+    );
 
     return {
       products: (productsRes.data ?? []) as Product[],
@@ -170,7 +176,7 @@ async function loadHomeData() {
       gallery: (galleryRes.data ?? []) as GalleryItem[],
       spots: (spotsRes.data ?? []) as FlySpot[],
       banners: (bannersRes.data ?? []) as HeroBanner[],
-      threads: rawThreads,
+      threads: visibleThreads,
       threadAuthors,
       counts: {
         pilots: pilotCountRes.count ?? 0,

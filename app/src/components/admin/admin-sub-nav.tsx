@@ -107,7 +107,7 @@ const CONTENT_ITEMS: SidebarItem[] = [
   { label: "Fly Spots", href: "/admin/fly-spots", match: "prefix", icon: MapPin },
   { label: "Gallery", href: "/admin/gallery", match: "prefix", icon: ImageIcon },
   { label: "Community Feed", href: "/admin/community", match: "prefix", icon: MessageSquare },
-  { label: "Members & Roles", href: "/admin/members", match: "prefix", icon: Users },
+  { label: "Pilots", href: "/admin/pilots", match: "prefix", icon: Users },
   { label: "Site Info & Social", href: "/admin/site-settings", match: "prefix", icon: Globe },
 ];
 
