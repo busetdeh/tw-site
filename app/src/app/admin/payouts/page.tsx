@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Upload } from "lucide-react";
+import { ExternalLink, Loader2, RefreshCw, Upload } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
@@ -15,6 +15,8 @@ import type { PayoutStatus, SellerPayout } from "@/types/database";
 
 interface PayoutRow {
   id: string;
+  subOrderId: string;
+  orderNumber?: string | null;
   sellerCallsign: string;
   bankLabel: string;
   grossAmount: number;
@@ -29,6 +31,8 @@ interface PayoutRow {
 const DEMO_PAYOUTS: PayoutRow[] = [
   {
     id: "p1",
+    subOrderId: "demo-sub-1",
+    orderNumber: "TW-2026-DEMO1",
     sellerCallsign: "@vortexfpv",
     bankLabel: "BCA • 5420 •••• 8821",
     grossAmount: 450000,
@@ -38,6 +42,8 @@ const DEMO_PAYOUTS: PayoutRow[] = [
   },
   {
     id: "p2",
+    subOrderId: "demo-sub-2",
+    orderNumber: "TW-2026-DEMO2",
     sellerCallsign: "@ryuspeed",
     bankLabel: "Mandiri • 1240 •••• 4410",
     grossAmount: 1315000,
@@ -47,6 +53,8 @@ const DEMO_PAYOUTS: PayoutRow[] = [
   },
   {
     id: "p3",
+    subOrderId: "demo-sub-3",
+    orderNumber: "TW-2026-DEMO3",
     sellerCallsign: "@kestrelfpv",
     bankLabel: "BCA • 8810 •••• 1002",
     grossAmount: 650000,
@@ -60,8 +68,13 @@ const DEMO_PAYOUTS: PayoutRow[] = [
 export default function AdminPayoutsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
+  const supabaseReady = isSupabaseConfigured();
 
-  const [rows, setRows] = useState<PayoutRow[]>(DEMO_PAYOUTS);
+  const [rows, setRows] = useState<PayoutRow[]>(() =>
+    supabaseReady ? [] : DEMO_PAYOUTS
+  );
+  const [loading, setLoading] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | PayoutStatus>("all");
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -74,53 +87,113 @@ export default function AdminPayoutsPage() {
   };
 
   const fetchPayouts = useCallback(async () => {
-    if (!isAdmin || !isSupabaseConfigured()) return;
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("seller_payouts")
-      .select("*")
-      .order("created_at", { ascending: false });
+    if (!isAdmin || !supabaseReady) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("seller_payouts")
+        .select("*")
+        .order("created_at", { ascending: false });
 
-    if (error || !data || data.length === 0) {
-      setUsingLiveData(false);
-      return;
+      if (error) {
+        setUsingLiveData(false);
+        setErrorMsg(error.message);
+        return;
+      }
+
+      const payouts = (data ?? []) as SellerPayout[];
+      if (payouts.length === 0) {
+        setRows([]);
+        setUsingLiveData(true);
+        return;
+      }
+
+      const sellerIds = Array.from(new Set(payouts.map((p) => p.seller_id)));
+      const subOrderIds = Array.from(new Set(payouts.map((p) => p.sub_order_id)));
+
+      const [profilesRes, subsRes] = await Promise.all([
+        sellerIds.length > 0
+          ? supabase
+              .from("profiles")
+              .select("id, callsign, payout_bank_info")
+              .in("id", sellerIds)
+          : Promise.resolve({ data: [] }),
+        subOrderIds.length > 0
+          ? supabase
+              .from("sub_orders")
+              .select("id, order_id")
+              .in("id", subOrderIds)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const orderIds = Array.from(
+        new Set(
+          ((subsRes.data ?? []) as { id: string; order_id: string }[]).map(
+            (s) => s.order_id
+          )
+        )
+      );
+      const orderNumberById = new Map<string, string>();
+      if (orderIds.length > 0) {
+        const { data: ordersData } = await supabase
+          .from("orders")
+          .select("id, order_number")
+          .in("id", orderIds);
+        for (const o of (ordersData ?? []) as { id: string; order_number: string }[]) {
+          orderNumberById.set(o.id, o.order_number);
+        }
+      }
+
+      const orderNumberBySubId = new Map<string, string>();
+      for (const s of (subsRes.data ?? []) as { id: string; order_id: string }[]) {
+        const num = orderNumberById.get(s.order_id);
+        if (num) orderNumberBySubId.set(s.id, num);
+      }
+
+      const sellerMap = new Map<string, { callsign: string; bank: string }>();
+      for (const pr of (profilesRes.data ?? []) as {
+        id: string;
+        callsign: string;
+        payout_bank_info?: {
+          bank?: string;
+          account_number?: string;
+          account_holder?: string;
+        }[];
+      }[]) {
+        const firstBank = pr.payout_bank_info?.[0];
+        sellerMap.set(pr.id, {
+          callsign: `@${pr.callsign}`,
+          bank: firstBank
+            ? `${firstBank.bank} • ${firstBank.account_number}${
+                firstBank.account_holder ? ` (${firstBank.account_holder})` : ""
+              }`
+            : "Belum atur rekening",
+        });
+      }
+
+      setRows(
+        payouts.map((p) => ({
+          id: p.id,
+          subOrderId: p.sub_order_id,
+          orderNumber: orderNumberBySubId.get(p.sub_order_id) || null,
+          sellerCallsign: sellerMap.get(p.seller_id)?.callsign || "Seller",
+          bankLabel: sellerMap.get(p.seller_id)?.bank || "-",
+          grossAmount: p.gross_amount,
+          platformFee: p.platform_fee,
+          netAmount: p.net_amount,
+          status: p.payout_status,
+          paidAt: p.paid_at,
+          proofUrl: p.transfer_proof_url,
+          isLive: true,
+        }))
+      );
+      setUsingLiveData(true);
+    } finally {
+      setLoading(false);
     }
-
-    const sellerIds = Array.from(new Set((data as SellerPayout[]).map((p) => p.seller_id)));
-    const { data: profiles } = await supabase
-      .from("profiles")
-      .select("id, callsign, payout_bank_info")
-      .in("id", sellerIds);
-
-    const sellerMap = new Map<string, { callsign: string; bank: string }>();
-    for (const pr of (profiles ?? []) as {
-      id: string;
-      callsign: string;
-      payout_bank_info?: { bank?: string; account_number?: string }[];
-    }[]) {
-      const firstBank = pr.payout_bank_info?.[0];
-      sellerMap.set(pr.id, {
-        callsign: `@${pr.callsign}`,
-        bank: firstBank ? `${firstBank.bank} • ${firstBank.account_number}` : "Belum atur rekening",
-      });
-    }
-
-    setRows(
-      (data as SellerPayout[]).map((p) => ({
-        id: p.id,
-        sellerCallsign: sellerMap.get(p.seller_id)?.callsign || "Seller",
-        bankLabel: sellerMap.get(p.seller_id)?.bank || "-",
-        grossAmount: p.gross_amount,
-        platformFee: p.platform_fee,
-        netAmount: p.net_amount,
-        status: p.payout_status,
-        paidAt: p.paid_at,
-        proofUrl: p.transfer_proof_url,
-        isLive: true,
-      }))
-    );
-    setUsingLiveData(true);
-  }, [isAdmin]);
+  }, [isAdmin, supabaseReady]);
 
   useEffect(() => {
     fetchPayouts();
@@ -200,6 +273,10 @@ export default function AdminPayoutsPage() {
     .filter((r) => r.status === "pending")
     .reduce((acc, r) => acc + r.netAmount, 0);
 
+  const visibleRows = rows.filter(
+    (r) => statusFilter === "all" || r.status === statusFilter
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
@@ -217,9 +294,22 @@ export default function AdminPayoutsPage() {
 
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline pb-6">
             <div className="flex flex-col gap-1">
-              <span className="px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted w-fit">
-                {usingLiveData ? "Supabase Live" : "Demo Data"}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted w-fit">
+                  {usingLiveData ? "Supabase Live" : supabaseReady ? "Admin Only" : "Demo Data"}
+                </span>
+                {isAdmin && supabaseReady && (
+                  <button
+                    type="button"
+                    onClick={fetchPayouts}
+                    disabled={loading}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase text-on-surface-muted hover:text-on-surface cursor-pointer"
+                  >
+                    <RefreshCw className={cn("w-3 h-3", loading && "animate-spin")} />
+                    Refresh
+                  </button>
+                )}
+              </div>
               <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
                 SELLER PAYOUTS QUEUE
               </h1>
@@ -259,7 +349,47 @@ export default function AdminPayoutsPage() {
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            {(["all", "pending", "transferred"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setStatusFilter(f)}
+                className={cn(
+                  "px-4 py-1.5 rounded-sm font-label text-label-md uppercase tracking-wider cursor-pointer",
+                  statusFilter === f
+                    ? "bg-primary text-on-primary"
+                    : "bg-surface-container border border-outline text-on-surface-muted"
+                )}
+              >
+                {f === "all" ? "Semua" : f === "pending" ? "Pending" : "Transferred"}
+              </button>
+            ))}
+          </div>
+
           <div className="bg-surface-container border border-outline rounded-lg overflow-x-auto">
+            {loading && rows.length === 0 ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-sm text-on-surface-muted">
+                <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                Memuat antrean payout seller...
+              </div>
+            ) : visibleRows.length === 0 ? (
+              <div className="p-10 text-center flex flex-col items-center gap-2 text-sm text-on-surface-muted">
+                <p>
+                  {rows.length === 0
+                    ? "Belum ada antrean payout seller di database."
+                    : "Tidak ada payout yang cocok dengan filter ini."}
+                </p>
+                {rows.length === 0 && (
+                  <Link
+                    href="/admin/orders"
+                    className="mt-1 px-4 py-2 rounded border border-outline-strong hover:border-secondary text-xs font-semibold uppercase tracking-wider text-on-surface"
+                  >
+                    Generate Payout dari All Orders →
+                  </Link>
+                )}
+              </div>
+            ) : (
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-outline bg-surface-container-high">
@@ -271,20 +401,53 @@ export default function AdminPayoutsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline">
-                {rows.map((r) => (
+                {visibleRows.map((r) => (
                   <tr key={r.id} className="hover:bg-surface-container-high/50">
                     <td className="px-6 py-4">
-                      <p className="font-title text-title-md text-on-surface">{r.sellerCallsign}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-title text-title-md text-on-surface">{r.sellerCallsign}</p>
+                        {r.orderNumber && (
+                          <Link
+                            href={`/orders/status/${encodeURIComponent(r.orderNumber)}`}
+                            className="font-mono text-[11px] text-primary hover:underline"
+                          >
+                            #{r.orderNumber}
+                          </Link>
+                        )}
+                      </div>
                       <p className="text-xs text-on-surface-muted">{r.bankLabel}</p>
+                      {r.paidAt && (
+                        <p className="text-[11px] text-emerald-400/90 mt-0.5 tabular-nums">
+                          Dibayar:{" "}
+                          {new Date(r.paidAt).toLocaleString("id-ID", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-4 text-sm tabular-nums whitespace-nowrap">{formatRupiah(r.grossAmount)}</td>
                     <td className="px-4 py-4 text-sm text-primary tabular-nums whitespace-nowrap">-{formatRupiah(r.platformFee)}</td>
                     <td className="px-4 py-4 text-sm font-semibold tabular-nums whitespace-nowrap">{formatRupiah(r.netAmount)}</td>
                     <td className="px-6 py-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
+                        {r.proofUrl && (
+                          <a
+                            href={r.proofUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 text-[11px] font-semibold uppercase"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            Lihat
+                          </a>
+                        )}
                         <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong hover:border-secondary text-[11px] font-semibold uppercase cursor-pointer">
                           <Upload className="w-3.5 h-3.5" />
-                          <span>{uploadingId === r.id ? "..." : r.proofUrl ? "Proof Saved" : "Bukti"}</span>
+                          <span>{uploadingId === r.id ? "..." : r.proofUrl ? "Ganti Bukti" : "Bukti"}</span>
                           <input
                             type="file"
                             accept="image/*,application/pdf"
@@ -314,6 +477,7 @@ export default function AdminPayoutsPage() {
                 ))}
               </tbody>
             </table>
+            )}
           </div>
       </AdminShell>
 
