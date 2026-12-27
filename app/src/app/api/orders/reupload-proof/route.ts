@@ -7,7 +7,7 @@ import {
   getR2ObjectKeyFromPublicUrl,
   isR2Configured,
 } from "@/lib/r2";
-import { getAdminNotificationEmails, queueNotification } from "@/lib/notifications";
+import { getAllAdminNotificationEmails, queueNotification } from "@/lib/notifications";
 import { orderCreatedAdminEmail } from "@/lib/email-templates";
 
 export const runtime = "nodejs";
@@ -148,7 +148,7 @@ export async function POST(req: Request) {
     }
 
     // Notify admin(s) of revised proof (non-blocking)
-    const adminEmails = getAdminNotificationEmails();
+    const adminEmails = await getAllAdminNotificationEmails();
     if (adminEmails.length > 0) {
       const msg = orderCreatedAdminEmail({
         buyerName: order.shipping_address?.full_name || "Buyer",

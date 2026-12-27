@@ -2,7 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Plus, Upload, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Clock,
+  Loader2,
+  Package,
+  Plus,
+  RefreshCw,
+  ShoppingBag,
+  Upload,
+  Wallet,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
@@ -12,17 +24,42 @@ import { uploadUserImage } from "@/lib/supabase/storage";
 import { cn, formatRupiah } from "@/lib/utils";
 import type { PlatformSettings, Product, SubOrder } from "@/types/database";
 
+const SHIPPING_SLA_HOURS = 12;
+
 interface SellerOrderRow {
   id: string;
   orderNumber: string;
   buyerName: string;
   buyerCity: string;
   courier: string;
+  isSelfPickup?: boolean;
   trackingNumber: string;
   subtotal: number;
   fulfillmentStatus: string;
   itemsSummary: string;
+  referenceTimestamp?: string;
   isLive?: boolean;
+}
+
+function getShippingUrgency(ord: SellerOrderRow, nowMs: number) {
+  const needsShipping =
+    ord.fulfillmentStatus === "to_process" && !ord.isSelfPickup;
+  if (!needsShipping || !ord.referenceTimestamp) {
+    return { needsShipping, isOverdue: false, hoursElapsed: 0, remainingHours: SHIPPING_SLA_HOURS };
+  }
+  const refMs = new Date(ord.referenceTimestamp).getTime();
+  if (!Number.isFinite(refMs)) {
+    return { needsShipping, isOverdue: false, hoursElapsed: 0, remainingHours: SHIPPING_SLA_HOURS };
+  }
+  const hoursElapsed = Math.max(0, (nowMs - refMs) / (60 * 60 * 1000));
+  const isOverdue = hoursElapsed >= SHIPPING_SLA_HOURS;
+  const remainingHours = Math.max(0, Math.ceil(SHIPPING_SLA_HOURS - hoursElapsed));
+  return {
+    needsShipping,
+    isOverdue,
+    hoursElapsed: Math.floor(hoursElapsed),
+    remainingHours,
+  };
 }
 
 const DEMO_SELLER_ORDERS: SellerOrderRow[] = [
@@ -105,6 +142,22 @@ export default function SellerHubPage() {
   const [trackingInputs, setTrackingInputs] = useState<Record<string, string>>({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [realtimeLive, setRealtimeLive] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const ordersToShip = sellerOrders.filter(
+    (ord) => ord.fulfillmentStatus === "to_process"
+  );
+  const overdueOrders = ordersToShip.filter(
+    (ord) => getShippingUrgency(ord, nowMs).isOverdue
+  );
 
   const feeAmount = computeFee(newPrice, feeSettings);
   const netPayout = Math.max(0, newPrice - feeAmount);
@@ -118,6 +171,8 @@ export default function SellerHubPage() {
 
   const fetchData = useCallback(async () => {
     if (!isSupabaseConfigured()) return;
+    setRefreshing(true);
+    try {
     const supabase = createClient();
 
     const { data: settingsData } = await supabase
@@ -173,7 +228,7 @@ export default function SellerHubPage() {
       const [ordersRes, itemsRes] = await Promise.all([
         supabase
           .from("orders")
-          .select("id, order_number, shipping_address")
+          .select("id, order_number, shipping_address, reviewed_at, created_at")
           .in("id", orderIds),
         supabase
           .from("order_items")
@@ -183,12 +238,19 @@ export default function SellerHubPage() {
 
       const orderMap = new Map<
         string,
-        { order_number: string; shipping_address: Record<string, string> }
+        {
+          order_number: string;
+          shipping_address: Record<string, string>;
+          reviewed_at?: string | null;
+          created_at?: string;
+        }
       >();
       for (const o of (ordersRes.data ?? []) as {
         id: string;
         order_number: string;
         shipping_address: Record<string, string>;
+        reviewed_at?: string | null;
+        created_at?: string;
       }[]) {
         orderMap.set(o.id, o);
       }
@@ -226,16 +288,19 @@ export default function SellerHubPage() {
         subs.map((s) => {
           const ord = orderMap.get(s.order_id);
           const addr = ord?.shipping_address || {};
+          const courierLabel = s.courier || "Courier";
           return {
             id: s.id,
             orderNumber: ord?.order_number || s.id.slice(0, 8).toUpperCase(),
             buyerName: addr.full_name || "Buyer",
             buyerCity: addr.city || "Indonesia",
-            courier: s.courier || "Courier",
+            courier: courierLabel,
+            isSelfPickup: /self[- ]?pickup|pickup at tw/i.test(courierLabel),
             trackingNumber: s.tracking_number || "",
             subtotal: s.subtotal,
             fulfillmentStatus: s.fulfillment_status,
             itemsSummary: (summaryMap.get(s.id) ?? []).join(", ") || "Order items",
+            referenceTimestamp: ord?.reviewed_at || s.updated_at || s.created_at,
             isLive: true,
           };
         })
@@ -243,11 +308,80 @@ export default function SellerHubPage() {
     } else if (subRaw) {
       setSellerOrders([]);
     }
+    setLastSyncedAt(new Date());
+    } finally {
+      setRefreshing(false);
+    }
   }, [user]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Realtime auto-refresh for seller listings, incoming orders, and payouts
+  useEffect(() => {
+    if (!user || !isSupabaseConfigured()) {
+      return;
+    }
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`seller-hub-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "sub_orders",
+          filter: `seller_id=eq.${user.id}`,
+        },
+        () => {
+          fetchData();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "products",
+          filter: `seller_id=eq.${user.id}`,
+        },
+        () => {
+          fetchData();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "seller_payouts",
+          filter: `seller_id=eq.${user.id}`,
+        },
+        () => {
+          fetchData();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "orders",
+        },
+        () => {
+          fetchData();
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeLive(status === "SUBSCRIBED");
+      });
+
+    return () => {
+      setRealtimeLive(false);
+      supabase.removeChannel(channel);
+    };
+  }, [user, fetchData]);
 
   const handleSubmitListing = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -342,9 +476,38 @@ export default function SellerHubPage() {
 
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline pb-6">
           <div className="flex flex-col gap-1">
-            <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-xs uppercase font-semibold text-on-surface-muted hover:text-on-surface mb-1">
-              <ArrowLeft className="w-3.5 h-3.5" /> Member Hub
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-xs uppercase font-semibold text-on-surface-muted hover:text-on-surface">
+                <ArrowLeft className="w-3.5 h-3.5" /> Member Hub
+              </Link>
+              {user && isSupabaseConfigured() && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                    <span
+                      className={cn(
+                        "w-1.5 h-1.5 rounded-full",
+                        realtimeLive ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
+                      )}
+                    />
+                    {realtimeLive ? "Realtime Live" : "Connecting..."}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => fetchData()}
+                    disabled={refreshing}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[10px] font-semibold uppercase text-on-surface-muted hover:text-on-surface cursor-pointer disabled:opacity-60"
+                    title={
+                      lastSyncedAt
+                        ? `Terakhir sinkron: ${lastSyncedAt.toLocaleTimeString("id-ID")}`
+                        : "Muat ulang data"
+                    }
+                  >
+                    <RefreshCw className={cn("w-3 h-3", refreshing && "animate-spin")} />
+                    Refresh
+                  </button>
+                </>
+              )}
+            </div>
             <h1 className="font-headline text-display-md-mobile lg:text-display-md uppercase text-on-surface">
               MY SELLER HUB
             </h1>
@@ -370,6 +533,37 @@ export default function SellerHubPage() {
           </button>
         </div>
 
+        {/* Overdue Shipping Notification Banner (>12h) */}
+        {overdueOrders.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-md bg-primary/15 border border-primary/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+              <div className="flex flex-col gap-0.5">
+                <p className="text-sm font-semibold text-on-surface">
+                  {overdueOrders.length} pesanan melewati batas 12 jam belum dikirim!
+                </p>
+                <p className="text-xs text-on-surface-muted">
+                  Order{" "}
+                  <span className="font-mono text-on-surface font-semibold">
+                    {overdueOrders.map((o) => `#${o.orderNumber}`).join(", ")}
+                  </span>{" "}
+                  perlu segera dikirim dan diinput nomor resinya. Pengingat juga dikirim ke email terdaftar.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTab("orders")}
+              className="px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider shrink-0 w-fit cursor-pointer"
+            >
+              Proses Sekarang
+            </button>
+          </div>
+        )}
+
         {/* Summary */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="rounded-md bg-surface-container border border-outline p-5">
@@ -378,11 +572,21 @@ export default function SellerHubPage() {
               {listings.length}
             </p>
           </div>
-          <div className="rounded-md bg-surface-container border border-primary/50 p-5">
+          <div className={cn(
+            "rounded-md bg-surface-container border p-5",
+            overdueOrders.length > 0 ? "border-primary" : "border-primary/50"
+          )}>
             <p className="text-xs uppercase font-semibold text-primary">Orders to Ship</p>
-            <p className="font-headline text-headline-lg tabular-nums mt-1">
-              {user ? "0" : "1"}
-            </p>
+            <div className="flex items-baseline gap-2 mt-1">
+              <p className="font-headline text-headline-lg tabular-nums">
+                {ordersToShip.length}
+              </p>
+              {overdueOrders.length > 0 && (
+                <span className="text-[11px] font-semibold uppercase text-primary">
+                  ({overdueOrders.length} lewat 12j)
+                </span>
+              )}
+            </div>
           </div>
           <div className="rounded-md bg-surface-container border border-outline p-5">
             <p className="text-xs uppercase font-semibold text-on-surface-muted">Available Payout Balance</p>
@@ -392,31 +596,78 @@ export default function SellerHubPage() {
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex flex-wrap gap-2">
-          {([
-            { id: "listings", label: `My Listings (${listings.length})` },
-            { id: "orders", label: user ? "Incoming Orders (0)" : "Incoming Orders (1)" },
-            { id: "payouts", label: "Payout History" },
-          ] as const).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={cn(
-                "px-4 py-2 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer",
-                tab === t.id
-                  ? "bg-primary text-on-primary"
-                  : "bg-surface-container border border-outline text-on-surface-muted"
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {/* Sidebar + Workspace */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <aside className="lg:col-span-3 flex flex-row lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+            {([
+              {
+                id: "listings",
+                label: "My Listings",
+                count: listings.length,
+                icon: Package,
+              },
+              {
+                id: "orders",
+                label: "Incoming Orders",
+                count: sellerOrders.length,
+                icon: ShoppingBag,
+              },
+              {
+                id: "payouts",
+                label: "Payout History",
+                count: null,
+                icon: Wallet,
+              },
+            ] as const).map((t) => {
+              const Icon = t.icon;
+              const isActive = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  className={cn(
+                    "flex items-center justify-between gap-2.5 px-4 py-2.5 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer whitespace-nowrap shrink-0 transition-colors text-left",
+                    isActive
+                      ? "bg-surface-container border-l-2 border-primary text-on-surface"
+                      : "text-on-surface-muted hover:text-on-surface hover:bg-surface-container/60 border-l-2 border-transparent"
+                  )}
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Icon
+                      className={cn(
+                        "w-4 h-4 shrink-0",
+                        isActive ? "text-primary" : "text-on-surface-muted"
+                      )}
+                    />
+                    {t.label}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    {t.id === "orders" && overdueOrders.length > 0 && (
+                      <span
+                        className="inline-flex h-2 w-2 rounded-full bg-red-400 animate-pulse"
+                        aria-label="Pesanan lewat 12 jam"
+                      />
+                    )}
+                    {t.count !== null && (
+                      <span
+                        className={cn(
+                          "px-1.5 py-0.5 rounded-sm text-[10px] tabular-nums",
+                          isActive
+                            ? "bg-primary/20 text-primary"
+                            : "bg-surface border border-outline text-on-surface-muted"
+                        )}
+                      >
+                        {t.count}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </aside>
 
-        {/* Workspace */}
-        <section className="rounded-md bg-surface-container border border-outline p-5 overflow-x-auto">
+          <section className="lg:col-span-9 rounded-md bg-surface-container border border-outline p-5 overflow-x-auto">
           {tab === "listings" && (
             listings.length === 0 ? (
               <p className="py-8 text-center text-sm text-on-surface-muted">
@@ -473,6 +724,15 @@ export default function SellerHubPage() {
                   {orderNotice}
                 </div>
               )}
+              {ordersToShip.length > 0 && (
+                <div className="rounded bg-surface border border-outline px-3 py-2 text-xs text-on-surface-muted flex items-center gap-2">
+                  <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>
+                    Mohon kirim pesanan secepatnya (target maksimal{" "}
+                    <strong className="text-on-surface">12 jam</strong> setelah pembayaran disetujui). Pesanan yang melewati 12 jam belum diinput resi akan memicu notifikasi ke email &amp; dashboard ini.
+                  </span>
+                </div>
+              )}
               {sellerOrders.length === 0 ? (
                 <p className="py-8 text-center text-sm text-on-surface-muted">
                   Belum ada pesanan masuk untuk lapakmu saat ini.
@@ -482,10 +742,14 @@ export default function SellerHubPage() {
                   {sellerOrders.map((ord) => {
                     const trackingVal =
                       trackingInputs[ord.id] ?? ord.trackingNumber;
+                    const urgency = getShippingUrgency(ord, nowMs);
                     return (
                       <div
                         key={ord.id}
-                        className="py-4 first:pt-1 last:pb-1 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                        className={cn(
+                          "py-4 first:pt-1 last:pb-1 flex flex-col lg:flex-row lg:items-center justify-between gap-4",
+                          urgency.isOverdue && "bg-primary/5 -mx-5 px-5 border-l-2 border-primary"
+                        )}
                       >
                         <div className="flex flex-col gap-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -495,6 +759,18 @@ export default function SellerHubPage() {
                             <span className="px-2 py-0.5 rounded-sm bg-surface border border-outline-strong text-[10px] font-semibold uppercase text-on-surface-muted">
                               {ord.fulfillmentStatus.replace(/_/g, " ")}
                             </span>
+                            {urgency.needsShipping && urgency.isOverdue && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-primary/20 border border-primary/60 text-primary text-[10px] font-bold uppercase">
+                                <AlertTriangle className="w-3 h-3" />
+                                Lewat 12 Jam • {urgency.hoursElapsed}j Menunggu
+                              </span>
+                            )}
+                            {urgency.needsShipping && !urgency.isOverdue && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-semibold uppercase">
+                                <Clock className="w-3 h-3" />
+                                Kirim Secepatnya{ord.referenceTimestamp ? ` • Sisa ~${urgency.remainingHours}j` : ""}
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-on-surface-muted">
                             {ord.itemsSummary} • {ord.courier} • {ord.buyerCity} •{" "}
@@ -612,7 +888,8 @@ export default function SellerHubPage() {
               </tbody>
             </table>
           )}
-        </section>
+          </section>
+        </div>
       </main>
 
       {/* Add Listing Modal */}

@@ -9,9 +9,11 @@ import {
   Loader2,
   Mail,
   MessageCircle,
+  Plus,
   RefreshCw,
   RotateCw,
   Search,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
@@ -67,6 +69,82 @@ export default function AdminNotificationsPage() {
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [extraEmails, setExtraEmails] = useState<string[]>([]);
+  const [newEmailInput, setNewEmailInput] = useState("");
+  const [savingEmails, setSavingEmails] = useState(false);
+  const [emailMigrationMissing, setEmailMigrationMissing] = useState(false);
+
+  const fetchExtraEmails = useCallback(async () => {
+    if (!isAdmin || !isSupabaseConfigured()) return;
+    try {
+      const res = await fetch("/api/admin/notification-emails", {
+        cache: "no-store",
+      });
+      const json = (await res.json().catch(() => null)) as {
+        emails?: string[];
+        migrationMissing?: boolean;
+      } | null;
+      if (!res.ok) return;
+      setExtraEmails(Array.isArray(json?.emails) ? json.emails : []);
+      setEmailMigrationMissing(Boolean(json?.migrationMissing));
+    } catch {
+      // ignore transient error
+    }
+  }, [isAdmin]);
+
+  const persistExtraEmails = async (nextEmails: string[], successMessage: string) => {
+    setSavingEmails(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/admin/notification-emails", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emails: nextEmails }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        emails?: string[];
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        setErrorMsg(json?.error || "Gagal menyimpan email admin tambahan.");
+        return false;
+      }
+      setExtraEmails(Array.isArray(json?.emails) ? json.emails : nextEmails);
+      setEmailMigrationMissing(false);
+      showToast(successMessage);
+      return true;
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghubungi server.");
+      return false;
+    } finally {
+      setSavingEmails(false);
+    }
+  };
+
+  const handleAddAdminEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = newEmailInput.trim().toLowerCase();
+    if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      setErrorMsg("Masukkan alamat email yang valid.");
+      return;
+    }
+    if (extraEmails.includes(cleaned)) {
+      setErrorMsg("Email tersebut sudah ada di daftar tambahan.");
+      return;
+    }
+    const ok = await persistExtraEmails(
+      [...extraEmails, cleaned],
+      `Email admin tambahan ${cleaned} disimpan.`
+    );
+    if (ok) setNewEmailInput("");
+  };
+
+  const handleRemoveAdminEmail = async (target: string) => {
+    await persistExtraEmails(
+      extraEmails.filter((em) => em !== target),
+      `Email admin tambahan ${target} dihapus.`
+    );
+  };
 
   const showToast = (msg: string) => {
     setErrorMsg(null);
@@ -101,7 +179,8 @@ export default function AdminNotificationsPage() {
 
   useEffect(() => {
     fetchLogs();
-  }, [fetchLogs]);
+    fetchExtraEmails();
+  }, [fetchLogs, fetchExtraEmails]);
 
   const handleResend = async (row: NotificationLogRow) => {
     setResendingId(row.id);
@@ -222,6 +301,79 @@ export default function AdminNotificationsPage() {
           <div className="rounded bg-primary/15 border border-primary/40 px-4 py-2.5 text-sm text-primary">
             {errorMsg}
           </div>
+        )}
+
+        {/* Additional Admin Notification Emails */}
+        {isAdmin && (
+          <section className="rounded-lg bg-surface-container border border-outline p-5 flex flex-col gap-3.5">
+            <div className="flex flex-col gap-0.5">
+              <h2 className="font-headline text-headline-sm uppercase text-on-surface flex items-center gap-2">
+                <Mail className="w-4 h-4 text-primary" />
+                Email Admin Tambahan
+              </h2>
+              <p className="text-xs text-on-surface-muted">
+                Tambahkan email admin lain untuk menerima notifikasi order baru, revisi bukti, order selesai, dan reminder payout. Email admin yang sudah diatur di konfigurasi server tetap otomatis digunakan dan tidak ditampilkan di dashboard ini.
+              </p>
+            </div>
+
+            {emailMigrationMissing && (
+              <div className="rounded bg-amber-500/10 border border-amber-500/40 px-3 py-2 text-xs text-amber-300">
+                Jalankan migrasi <code className="font-mono">20261228_admin_notification_emails.sql</code> di Supabase untuk mengaktifkan penyimpanan email admin tambahan.
+              </div>
+            )}
+
+            <form
+              onSubmit={handleAddAdminEmail}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <input
+                type="email"
+                required
+                value={newEmailInput}
+                onChange={(e) => setNewEmailInput(e.target.value)}
+                placeholder="contoh: admin2@throttlewarriors.com"
+                className="flex-1 rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-sm text-on-surface px-3 py-2"
+              />
+              <button
+                type="submit"
+                disabled={savingEmails}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer shrink-0"
+              >
+                {savingEmails ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5" />
+                )}
+                Tambah Email
+              </button>
+            </form>
+
+            {extraEmails.length === 0 ? (
+              <p className="text-xs text-on-surface-muted italic">
+                Belum ada email admin tambahan yang ditambahkan dari dashboard.
+              </p>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {extraEmails.map((em) => (
+                  <li
+                    key={em}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-surface-deep border border-outline-strong text-xs text-on-surface"
+                  >
+                    <span className="font-mono">{em}</span>
+                    <button
+                      type="button"
+                      disabled={savingEmails}
+                      onClick={() => handleRemoveAdminEmail(em)}
+                      aria-label={`Hapus ${em}`}
+                      className="text-on-surface-muted hover:text-primary cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
 
         {/* KPI Cards */}

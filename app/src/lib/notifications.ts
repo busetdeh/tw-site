@@ -29,6 +29,50 @@ export function getAdminNotificationEmails(): string[] {
 }
 
 /**
+ * Gabungkan email admin dari env config (`ADMIN_NOTIFICATION_EMAIL`, tersembunyi)
+ * dengan email admin tambahan yang dikelola dari Dashboard (`platform_settings.admin_notification_emails`).
+ */
+export async function getAllAdminNotificationEmails(): Promise<string[]> {
+  const envEmails = getAdminNotificationEmails();
+  let dbEmails: string[] = [];
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (url && serviceKey) {
+    try {
+      const admin = createSupabaseAdmin(url, serviceKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { data } = await admin
+        .from("platform_settings")
+        .select("admin_notification_emails")
+        .eq("id", "global")
+        .maybeSingle();
+      const rawList = (data as { admin_notification_emails?: unknown } | null)
+        ?.admin_notification_emails;
+      if (Array.isArray(rawList)) {
+        dbEmails = rawList
+          .filter((e): e is string => typeof e === "string")
+          .map((e) => e.trim())
+          .filter((e) => e.includes("@"));
+      }
+    } catch {
+      // Ignore if migration hasn't been executed yet
+    }
+  }
+
+  const seen = new Set<string>();
+  const combined: string[] = [];
+  for (const email of [...envEmails, ...dbEmails]) {
+    const key = email.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    combined.push(email);
+  }
+  return combined;
+}
+
+/**
  * Helper notifikasi terpusat untuk Throttle Warriors:
  * - Selalu mencatat log ke tabel `notification_logs` (jika service key tersedia).
  * - Jika `FONNTE_TOKEN` diset, otomatis mengirim pesan WhatsApp via Fonnte.

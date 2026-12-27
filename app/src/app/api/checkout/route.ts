@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
-import { getAdminNotificationEmails, queueNotification } from "@/lib/notifications";
+import { getAllAdminNotificationEmails, queueNotification } from "@/lib/notifications";
 import {
   orderCreatedAdminEmail,
   orderCreatedBuyerEmail,
@@ -420,7 +420,7 @@ export async function POST(request: Request) {
         })
       );
     }
-    const adminEmails = getAdminNotificationEmails();
+    const adminEmails = await getAllAdminNotificationEmails();
     if (adminEmails.length > 0) {
       const adminMsg = orderCreatedAdminEmail({
         buyerName: shippingAddress.full_name,

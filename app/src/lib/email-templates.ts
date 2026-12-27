@@ -529,9 +529,42 @@ export function sellerNewPaidOrderEmail(params: {
         { label: "Pengiriman", value: params.courier },
         { label: "Subtotal Anda", value: formatIdr(params.subtotal) },
       ],
+      note: "Mohon segera kirim pesanan secepatnya (target maksimal 12 jam setelah pembayaran disetujui). Jika melewati 12 jam belum ada nomor resi, sistem akan mengirim pengingat otomatis.",
       ctaLabel: "Proses di Dashboard Seller",
       ctaUrl: `${DEFAULT_APP_URL}/dashboard/selling`,
       accentColor: "#10b981",
+    }),
+  };
+}
+
+export function sellerShippingOverdueEmail(params: {
+  sellerName: string;
+  orderNumber: string;
+  buyerName: string;
+  buyerCity: string;
+  courier: string;
+  subtotal: number;
+  itemsSummary: string;
+  hoursElapsed: number;
+}) {
+  return {
+    subject: `[URGENT >12 Jam] Segera Kirim Order #${params.orderNumber}`,
+    ...renderTwEmail({
+      badge: `Lewat 12 Jam • ${params.hoursElapsed}j Menunggu`,
+      title: `Reminder: Pesanan #${params.orderNumber} Belum Dikirim`,
+      greeting: `Halo ${params.sellerName},`,
+      intro: `Sudah lebih dari ${params.hoursElapsed} jam sejak pembayaran pesanan ini diverifikasi LUNAS, namun nomor resi pengiriman belum diinput. Mohon segera proses dan kirim pesanan secepatnya agar pembeli tidak menunggu terlalu lama.`,
+      details: [
+        { label: "Nomor Order", value: `#${params.orderNumber}` },
+        { label: "Produk", value: params.itemsSummary },
+        { label: "Pembeli", value: `${params.buyerName} (${params.buyerCity})` },
+        { label: "Pengiriman", value: params.courier },
+        { label: "Subtotal Anda", value: formatIdr(params.subtotal) },
+        { label: "Status", value: `Menunggu Pengiriman (${params.hoursElapsed} jam)` },
+      ],
+      ctaLabel: "Input Resi di Dashboard Seller",
+      ctaUrl: `${DEFAULT_APP_URL}/dashboard/selling`,
+      accentColor: "#e11d48",
     }),
   };
 }

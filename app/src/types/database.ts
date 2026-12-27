@@ -85,6 +85,7 @@ export interface PlatformSettings {
   seller_fee_percent: number;
   seller_fee_fixed: number;
   require_listing_approval: boolean;
+  admin_notification_emails?: string[];
   updated_by: string | null;
   updated_at: string;
 }
