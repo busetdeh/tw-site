@@ -78,6 +78,13 @@ const STATUS_OPTIONS: { value: RentalStatus; label: string }[] = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+function getTodayDateKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate()
+  ).padStart(2, "0")}`;
+}
+
 function addDays(dateStr: string, count: number): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   if (!y || !m || !d) return dateStr;
@@ -263,8 +270,9 @@ export default function AdminRentalsPage() {
   }, [rows, rentalProducts]);
 
   const openCreateBookingModal = (date: string, productId: string | null) => {
+    const todayStr = getTodayDateKey();
     const fallbackStart =
-      date || new Date().toISOString().slice(0, 10);
+      date && date >= todayStr ? date : todayStr;
     const selectedProd =
       rentalProducts.find((p) => p.id === productId) ?? rentalProducts[0] ?? null;
     setFormProductId(selectedProd?.id || productId || calendarUnits[0]?.id || "");
@@ -283,6 +291,10 @@ export default function AdminRentalsPage() {
     e.preventDefault();
     if (!formProductId || !formStartDate || !formEndDate) {
       setModalError("Unit rental, start date, dan end date wajib diisi.");
+      return;
+    }
+    if (formStartDate < getTodayDateKey()) {
+      setModalError("Start date tidak boleh tanggal yang sudah lewat.");
       return;
     }
     const minEnd = addDays(formStartDate, 1);
@@ -595,8 +607,12 @@ export default function AdminRentalsPage() {
                     type="date"
                     required
                     value={formStartDate}
+                    min={getTodayDateKey()}
                     onChange={(e) => {
-                      const nextStart = e.target.value;
+                      const todayStr = getTodayDateKey();
+                      const rawStart = e.target.value;
+                      const nextStart =
+                        rawStart && rawStart < todayStr ? todayStr : rawStart;
                       setFormStartDate(nextStart);
                       if (nextStart) {
                         const minEnd = addDays(nextStart, 1);

@@ -349,6 +349,7 @@ export function RentalCalendar({
 
           const isBooked = cell.bookings.length > 0;
           const isToday = cell.key === todayKey;
+          const isPast = cell.key < todayKey;
           const isSelected = selectedDay === cell.key;
           const unitNames = uniqueDayUnits(cell.bookings);
 
@@ -358,19 +359,27 @@ export function RentalCalendar({
               type="button"
               onClick={() => setSelectedDay(cell.key)}
               aria-label={`${formatLongDate(cell.key)} — ${
-                isBooked ? `terbooking: ${unitNames.join(", ")}` : "tersedia"
+                isBooked
+                  ? `terbooking: ${unitNames.join(", ")}`
+                  : isPast
+                    ? "tanggal sudah lewat"
+                    : "tersedia"
               }`}
               aria-pressed={isSelected}
               title={
                 isBooked
                   ? `${formatLongDate(cell.key)} — ${unitNames.join(", ")}`
-                  : `${formatLongDate(cell.key)} — tersedia`
+                  : isPast
+                    ? `${formatLongDate(cell.key)} — tanggal sudah lewat`
+                    : `${formatLongDate(cell.key)} — tersedia`
               }
               className={cn(
                 "relative flex min-h-[64px] sm:min-h-[92px] flex-col rounded-sm border p-1.5 sm:p-2 text-left transition-colors cursor-pointer",
                 isBooked
                   ? "border-primary/60 bg-primary/15 hover:bg-primary/25"
-                  : "border-outline bg-surface hover:border-outline-strong",
+                  : isPast
+                    ? "border-outline/60 bg-surface-deep/60 opacity-55 hover:opacity-80"
+                    : "border-outline bg-surface hover:border-outline-strong",
                 !isBooked && "text-on-surface-muted",
                 isToday && "border-secondary",
                 isSelected && "ring-1 ring-secondary"
@@ -427,26 +436,33 @@ export function RentalCalendar({
               <p className="font-headline text-headline-sm uppercase text-on-surface">
                 {formatLongDate(selectedDay)}
               </p>
-              {onBookDate && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onBookDate(
-                      selectedDay,
-                      activeUnitId === "all" ? null : activeUnitId
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  {bookActionLabel}
-                </button>
-              )}
+              {onBookDate &&
+                (selectedDay >= todayKey ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onBookDate(
+                        selectedDay,
+                        activeUnitId === "all" ? null : activeUnitId
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {bookActionLabel}
+                  </button>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-sm border border-outline bg-surface-deep text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                    Tanggal sudah lewat
+                  </span>
+                ))}
             </div>
 
             {selectedDayBookings.length === 0 ? (
               <p className="text-sm text-on-surface-muted">
-                Tidak ada booking aktif — tanggal ini tersedia.
+                {selectedDay < todayKey
+                  ? "Tanggal sudah lewat — tidak dapat membuat booking baru."
+                  : "Tidak ada booking aktif — tanggal ini tersedia."}
               </p>
             ) : (
               <ul className="flex flex-col gap-2">

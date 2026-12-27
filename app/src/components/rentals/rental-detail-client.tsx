@@ -28,6 +28,13 @@ function addDays(dateStr: string, count: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+function getTodayDateKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate()
+  ).padStart(2, "0")}`;
+}
+
 export function RentalDetailClient({
   unit,
   initialStartDate,
@@ -35,8 +42,13 @@ export function RentalDetailClient({
   unit: RentalDetailData;
   initialStartDate?: string;
 }) {
+  const todayStr = getTodayDateKey();
   const [startDate, setStartDate] = useState(() => {
-    if (initialStartDate && /^\d{4}-\d{2}-\d{2}$/.test(initialStartDate)) {
+    if (
+      initialStartDate &&
+      /^\d{4}-\d{2}-\d{2}$/.test(initialStartDate) &&
+      initialStartDate >= todayStr
+    ) {
       return initialStartDate;
     }
     const d = new Date();
@@ -44,7 +56,11 @@ export function RentalDetailClient({
     return d.toISOString().slice(0, 10);
   });
   const [endDate, setEndDate] = useState(() => {
-    if (initialStartDate && /^\d{4}-\d{2}-\d{2}$/.test(initialStartDate)) {
+    if (
+      initialStartDate &&
+      /^\d{4}-\d{2}-\d{2}$/.test(initialStartDate) &&
+      initialStartDate >= todayStr
+    ) {
       return addDays(initialStartDate, 1);
     }
     const d = new Date();
@@ -181,8 +197,11 @@ export function RentalDetailClient({
               <input
                 type="date"
                 value={startDate}
+                min={todayStr}
                 onChange={(e) => {
-                  const nextStart = e.target.value;
+                  const rawStart = e.target.value;
+                  const nextStart =
+                    rawStart && rawStart < todayStr ? todayStr : rawStart;
                   setStartDate(nextStart);
                   if (nextStart) {
                     const nextMinEnd = addDays(nextStart, 1);
@@ -294,7 +313,7 @@ export function RentalDetailClient({
 
         <button
           type="button"
-          disabled={isConflict}
+          disabled={isConflict || startDate < todayStr}
           onClick={() =>
             addItem({
               id: `${unit.slug}-${startDate}-${endDate}`,
@@ -315,7 +334,11 @@ export function RentalDetailClient({
           }
           className="w-full px-6 py-3.5 rounded bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors cursor-pointer"
         >
-          {isConflict ? "Selected Dates Unavailable" : "Book Rental"}
+          {startDate < todayStr
+            ? "Past Dates Unavailable"
+            : isConflict
+              ? "Selected Dates Unavailable"
+              : "Book Rental"}
         </button>
 
         <p className="inline-flex items-start gap-2 text-xs text-on-surface-muted">

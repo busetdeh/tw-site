@@ -194,6 +194,7 @@ export default function StreamerGearRentalPage() {
             bookings={calendarBookings}
             bookActionLabel="Booking Tanggal Ini"
             onBookDate={(date, productId) => {
+              if (date < dateKeyFromToday(0)) return;
               if (productId) {
                 const target = units.find((u) => u.id === productId);
                 if (target) {

@@ -196,6 +196,15 @@ export async function POST(request: Request) {
 
       if (raw.isRental || product.listing_type === "rental") {
         const { startDate, endDate } = extractRentalDates(raw);
+        const todayStr = new Date().toISOString().slice(0, 10);
+        if (startDate < todayStr) {
+          return NextResponse.json(
+            {
+              error: `Tanggal mulai sewa untuk "${product.name}" (${startDate}) sudah lewat. Pilih tanggal hari ini atau setelahnya.`,
+            },
+            { status: 400 }
+          );
+        }
         const days = calcDays(startDate, endDate);
         const handoverFee = Number(rentalHandovers[raw.id] ?? 0) === 35000 ? 35000 : 0;
         const unitDeposit = product.deposit_amount > 0 ? product.deposit_amount : 200000;
