@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
+import { queueNotification } from "@/lib/notifications";
+import { adminOrderCompletedPayoutEmail } from "@/lib/email-templates";
 
 /**
  * Scheduled maintenance endpoint (Vercel Cron / external cron).
@@ -70,10 +72,99 @@ export async function GET(request: Request) {
     .lt("updated_at", escrowCutoff)
     .select("id");
 
+  // 3. Remind admin (1x24h) for completed sub_orders without seller_payouts
+  let payoutRemindersSent = 0;
+  const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
+  if (adminEmail && adminEmail.includes("@") && process.env.RESEND_API_KEY) {
+    const reminderCutoff = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    const { data: candidateSubs } = await admin
+      .from("sub_orders")
+      .select("id, order_id, subtotal, updated_at")
+      .eq("fulfillment_status", "completed")
+      .lt("updated_at", reminderCutoff)
+      .limit(50);
+
+    const subs = (candidateSubs ?? []) as {
+      id: string;
+      order_id: string;
+      subtotal: number;
+      updated_at: string;
+    }[];
+
+    if (subs.length > 0) {
+      const subIds = subs.map((s) => s.id);
+      const orderIds = Array.from(new Set(subs.map((s) => s.order_id)));
+      const eventTypes = subIds.map((id) => `payout_reminder:${id}`);
+
+      const [payoutsRes, ordersRes, logsRes] = await Promise.all([
+        admin
+          .from("seller_payouts")
+          .select("sub_order_id")
+          .in("sub_order_id", subIds),
+        admin
+          .from("orders")
+          .select("id, order_number, payment_status, shipping_address")
+          .in("id", orderIds),
+        admin
+          .from("notification_logs")
+          .select("event_type")
+          .in("event_type", eventTypes),
+      ]);
+
+      const paidOutSubIds = new Set(
+        ((payoutsRes.data ?? []) as { sub_order_id: string }[]).map(
+          (p) => p.sub_order_id
+        )
+      );
+      const alreadyReminded = new Set(
+        ((logsRes.data ?? []) as { event_type: string }[]).map(
+          (l) => l.event_type
+        )
+      );
+      const orderMap = new Map(
+        (
+          (ordersRes.data ?? []) as {
+            id: string;
+            order_number: string;
+            payment_status: string;
+            shipping_address?: { full_name?: string };
+          }[]
+        ).map((o) => [o.id, o])
+      );
+
+      for (const sub of subs) {
+        const eventKey = `payout_reminder:${sub.id}`;
+        if (paidOutSubIds.has(sub.id) || alreadyReminded.has(eventKey)) {
+          continue;
+        }
+        const order = orderMap.get(sub.order_id);
+        if (!order || order.payment_status !== "paid") continue;
+
+        const msg = adminOrderCompletedPayoutEmail({
+          orderNumber: order.order_number,
+          buyerName: order.shipping_address?.full_name || "Buyer",
+          totalAmount: sub.subtotal,
+          sellerSummary: `Sub-Order ${sub.id.slice(0, 8).toUpperCase()}`,
+          isReminder: true,
+        });
+        const res = await queueNotification({
+          channel: "email",
+          eventType: eventKey,
+          target: adminEmail,
+          title: msg.subject,
+          body: msg.text,
+          html: msg.html,
+        });
+        if (res.status === "sent") payoutRemindersSent += 1;
+      }
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     expiredOrdersCount: expiredIds.length,
     autoCompletedSubOrdersCount: (completedSubs ?? []).length,
+    payoutRemindersSent,
     ranAt: new Date().toISOString(),
   });
 }

@@ -472,3 +472,36 @@ export function sellerPayoutEmail(params: {
     }),
   };
 }
+
+export function adminOrderCompletedPayoutEmail(params: {
+  orderNumber: string;
+  buyerName: string;
+  totalAmount?: number;
+  sellerSummary?: string;
+  isReminder?: boolean;
+}) {
+  const reminder = Boolean(params.isReminder);
+  return {
+    subject: reminder
+      ? `[Reminder 24 Jam] Proses Payout Seller — Order #${params.orderNumber}`
+      : `[Pesanan Diterima] Siap Proses Payout — Order #${params.orderNumber}`,
+    ...renderTwEmail({
+      badge: reminder ? "Reminder Payout 24 Jam" : "Pesanan Selesai",
+      title: reminder
+        ? `Reminder: Payout #${params.orderNumber} Belum Diproses`
+        : `Buyer Telah Menyelesaikan Order #${params.orderNumber}`,
+      intro: reminder
+        ? "Sudah lebih dari 1 x 24 jam sejak pesanan ini dikonfirmasi diterima oleh pembeli, namun payout ke seller belum dibuat/diproses. Mohon segera proses pencairan dana."
+        : "Pembeli telah menekan konfirmasi Pesanan Diterima. Silakan tinjau order dan segera proses Generate & Transfer Payout ke seller.",
+      details: [
+        { label: "Nomor Order", value: `#${params.orderNumber}` },
+        { label: "Pembeli", value: params.buyerName },
+        ...(params.sellerSummary ? [{ label: "Seller / Sub-Order", value: params.sellerSummary }] : []),
+        ...(params.totalAmount ? [{ label: "Nominal", value: formatIdr(params.totalAmount) }] : []),
+      ],
+      ctaLabel: "Proses Payout di Admin Orders",
+      ctaUrl: `${DEFAULT_APP_URL}/admin/orders`,
+      accentColor: reminder ? "#e11d48" : "#f59e0b",
+    }),
+  };
+}

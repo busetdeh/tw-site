@@ -996,6 +996,14 @@ export function OrderReceiptClient({
                       setActionErr(error.message);
                       return;
                     }
+                    fetch("/api/notifications/event", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        event: "buyer_completed_order",
+                        orderId: liveData.orderId,
+                      }),
+                    }).catch(() => {});
                     setActionMsg("Terima kasih! Pesanan dikonfirmasi selesai.");
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-success/20 border border-success/40 hover:bg-success/30 text-green-400 text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-60"

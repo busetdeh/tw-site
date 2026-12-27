@@ -4,6 +4,7 @@ import { createClient as createServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { queueNotification } from "@/lib/notifications";
 import {
+  adminOrderCompletedPayoutEmail,
   eventRegistrationEmail,
   productModerationEmail,
   repairBookingEmail,
@@ -15,6 +16,7 @@ export const runtime = "nodejs";
 type NotificationEvent =
   | "event_registered"
   | "repair_booking"
+  | "buyer_completed_order"
   | "product_moderation"
   | "seller_payout";
 
@@ -64,6 +66,7 @@ export async function POST(req: Request) {
     event?: NotificationEvent;
     eventId?: string;
     ticketCode?: string;
+    orderId?: string;
     bookingId?: string;
     bookingCode?: string;
     status?: string;
@@ -196,6 +199,47 @@ export async function POST(req: Request) {
         channel: "email",
         eventType: `repair_${nextStatus}`,
         target: targetEmail,
+        title: msg.subject,
+        body: msg.text,
+        html: msg.html,
+      });
+      return NextResponse.json({ ok: true, sent: res.status === "sent" });
+    }
+
+    if (event === "buyer_completed_order" && body?.orderId) {
+      const { data: orderRaw } = await admin
+        .from("orders")
+        .select("id, order_number, buyer_id, total_amount, shipping_address")
+        .eq("id", body.orderId)
+        .maybeSingle();
+      if (!orderRaw) return NextResponse.json({ ok: true, sent: false });
+
+      const o = orderRaw as {
+        id: string;
+        order_number: string;
+        buyer_id: string;
+        total_amount: number;
+        shipping_address?: { full_name?: string };
+      };
+      if (!isAdmin && o.buyer_id !== user.id) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+
+      const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
+      if (!adminEmail || !adminEmail.includes("@")) {
+        return NextResponse.json({ ok: true, sent: false, reason: "ADMIN_NOTIFICATION_EMAIL not set" });
+      }
+
+      const msg = adminOrderCompletedPayoutEmail({
+        orderNumber: o.order_number,
+        buyerName: o.shipping_address?.full_name || "Buyer",
+        totalAmount: o.total_amount,
+        isReminder: false,
+      });
+      const res = await queueNotification({
+        channel: "email",
+        eventType: "buyer_completed_order_admin",
+        target: adminEmail,
         title: msg.subject,
         body: msg.text,
         html: msg.html,
