@@ -1,11 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import {
+  RentalCalendar,
+  type RentalCalendarBooking,
+} from "@/components/rentals/rental-calendar";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
@@ -13,6 +17,7 @@ import type { RentalBooking, RentalStatus } from "@/types/database";
 
 interface RentalRow {
   id: string;
+  productId: string;
   gearName: string;
   renterCallsign: string;
   startDate: string;
@@ -27,6 +32,7 @@ interface RentalRow {
 const DEMO_RENTALS: RentalRow[] = [
   {
     id: "r1",
+    productId: "demo-r1",
     gearName: "Ground Station Streamer Pack #1",
     renterCallsign: "@ryuspeed",
     startDate: "2026-01-24",
@@ -38,6 +44,7 @@ const DEMO_RENTALS: RentalRow[] = [
   },
   {
     id: "r2",
+    productId: "demo-r2",
     gearName: "HDZero Diversity Capture Kit",
     renterCallsign: "@kestrelfpv",
     startDate: "2026-01-19",
@@ -49,6 +56,7 @@ const DEMO_RENTALS: RentalRow[] = [
   },
   {
     id: "r3",
+    productId: "demo-r3",
     gearName: "4-Channel Analog DVR Race Pack",
     renterCallsign: "@vortexfpv",
     startDate: "2026-01-10",
@@ -105,6 +113,7 @@ export default function AdminRentalsPage() {
       })[]
     ).map((r) => ({
       id: r.id,
+      productId: r.product_id,
       gearName: r.products?.name || "Unit Rental",
       renterCallsign: r.public_pilots?.callsign ? `@${r.public_pilots.callsign}` : "Member",
       startDate: r.start_date,
@@ -160,6 +169,27 @@ export default function AdminRentalsPage() {
   const heldDeposit = rows
     .filter((r) => r.status === "reserved" || r.status === "picked_up" || r.status === "returned")
     .reduce((acc, r) => acc + r.depositAmount, 0);
+
+  const calendarUnits = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of rows) {
+      if (!map.has(row.productId)) map.set(row.productId, row.gearName);
+    }
+    return Array.from(map, ([id, name]) => ({ id, name }));
+  }, [rows]);
+
+  const calendarBookings = useMemo<RentalCalendarBooking[]>(
+    () =>
+      rows.map((row) => ({
+        id: row.id,
+        productId: row.productId,
+        startDate: row.startDate,
+        endDate: row.endDate,
+        status: row.status,
+        renter: row.renterCallsign,
+      })),
+    [rows]
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -217,6 +247,15 @@ export default function AdminRentalsPage() {
               </p>
             </div>
           </div>
+
+          <RentalCalendar
+            units={calendarUnits}
+            bookings={calendarBookings}
+            title="KALENDER JADWAL SEWA"
+            description="Tanggal merah berarti unit sudah dibooking. Klik tanggal untuk melihat penyewa dan status booking-nya."
+            showRenter
+            showStatus
+          />
 
           <div className="flex flex-wrap gap-2">
             {(["all", "active", "completed"] as const).map((f) => (

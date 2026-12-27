@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ShieldAlert } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { Pagination } from "@/components/ui/pagination";
+import {
+  RentalCalendar,
+  type RentalCalendarBooking,
+} from "@/components/rentals/rental-calendar";
 import { MARKETPLACE_ITEMS } from "@/data/mock-data";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -38,8 +42,36 @@ const INITIAL_UNITS: RentalUnit[] = DEMO_RENTALS.map((item, idx) => ({
   description: item.description,
 }));
 
+function dateKeyFromToday(daysFromToday: number): string {
+  const date = new Date();
+  date.setHours(12, 0, 0, 0);
+  date.setDate(date.getDate() + daysFromToday);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate()
+  ).padStart(2, "0")}`;
+}
+
+const DEMO_RENTAL_BOOKINGS: RentalCalendarBooking[] = [
+  {
+    id: "demo-booking-1",
+    productId: "demo-rental-1",
+    startDate: dateKeyFromToday(2),
+    endDate: dateKeyFromToday(4),
+  },
+  {
+    id: "demo-booking-2",
+    productId: "demo-rental-1",
+    startDate: dateKeyFromToday(9),
+    endDate: dateKeyFromToday(10),
+  },
+];
+
 export default function StreamerGearRentalPage() {
   const [units, setUnits] = useState<RentalUnit[]>(INITIAL_UNITS);
+  const [bookings, setBookings] = useState<RentalCalendarBooking[]>(() =>
+    isSupabaseConfigured() ? [] : DEMO_RENTAL_BOOKINGS
+  );
+  const [calendarError, setCalendarError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [unitPage, setUnitPage] = useState(1);
 
@@ -71,7 +103,40 @@ export default function StreamerGearRentalPage() {
         }
         setLoading(false);
       });
+
+    supabase
+      .from("rental_booked_dates")
+      .select("product_id, start_date, end_date")
+      .order("start_date", { ascending: true })
+      .then(({ data, error }) => {
+        if (error) {
+          setCalendarError(true);
+          return;
+        }
+        setCalendarError(false);
+        setBookings(
+          ((data ?? []) as {
+            product_id: string;
+            start_date: string;
+            end_date: string;
+          }[]).map((row, index) => ({
+            id: `${row.product_id}-${row.start_date}-${index}`,
+            productId: row.product_id,
+            startDate: row.start_date,
+            endDate: row.end_date,
+          }))
+        );
+      });
   }, []);
+
+  const calendarUnits = useMemo(
+    () => units.map((unit) => ({ id: unit.id, name: unit.title })),
+    [units]
+  );
+  const calendarBookings = useMemo(() => {
+    const unitIds = new Set(units.map((unit) => unit.id));
+    return bookings.filter((booking) => unitIds.has(booking.productId));
+  }, [bookings, units]);
 
   const totalPages = Math.max(1, Math.ceil(units.length / RENTALS_PER_PAGE));
   const safePage = Math.min(unitPage, totalPages);
@@ -113,6 +178,16 @@ export default function StreamerGearRentalPage() {
             </div>
           </div>
         </div>
+
+        {/* Booked-dates calendar */}
+        {calendarError ? (
+          <div className="rounded-lg border border-outline bg-surface-container p-4 text-xs text-on-surface-muted">
+            Kalender ketersediaan sedang tidak tersedia. Silakan coba muat ulang
+            halaman nanti.
+          </div>
+        ) : (
+          <RentalCalendar units={calendarUnits} bookings={calendarBookings} />
+        )}
 
         {/* All Rental Units Grid */}
         {loading ? (
