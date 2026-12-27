@@ -370,13 +370,27 @@ export default function StreamerGearRentalPage() {
                         : "border-outline bg-surface hover:border-primary cursor-pointer"
                     }`}
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-on-surface truncate">
-                        {unit.title}
-                      </p>
-                      <p className="text-xs text-on-surface-muted tabular-nums">
-                        {formatRupiah(unit.price)} / hari
-                      </p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative w-12 h-12 rounded bg-surface-deep border border-outline overflow-hidden shrink-0">
+                        {unit.image && (
+                          <Image
+                            src={unit.image}
+                            alt={unit.title}
+                            fill
+                            sizes="48px"
+                            unoptimized={unit.image.startsWith("http")}
+                            className="object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-on-surface truncate">
+                          {unit.title}
+                        </p>
+                        <p className="text-xs text-on-surface-muted tabular-nums">
+                          {formatRupiah(unit.price)} / hari
+                        </p>
+                      </div>
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase shrink-0 ${
