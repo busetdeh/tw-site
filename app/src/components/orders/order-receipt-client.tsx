@@ -14,12 +14,14 @@ import {
   Loader2,
   Package,
   Truck,
+  Upload,
   XCircle,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "@/components/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { uploadUserImage } from "@/lib/supabase/storage";
 import { cn, formatRupiah } from "@/lib/utils";
 import type {
   Order,
@@ -167,6 +169,7 @@ export function OrderReceiptClient({
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
+  const [reuploadingProof, setReuploadingProof] = useState(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
@@ -447,19 +450,109 @@ export function OrderReceiptClient({
         </div>
       </div>
 
-      {/* Rejection Banner */}
+      {/* Rejection Banner + Re-upload Proof */}
       {liveData?.paymentStatus === "failed" && (
-        <section className="rounded-lg bg-primary/15 border border-primary/50 p-5 flex items-start gap-3">
-          <XCircle className="w-6 h-6 text-primary shrink-0 mt-0.5" />
-          <div className="flex flex-col gap-1">
-            <h2 className="font-headline text-headline-sm text-on-surface">
-              Pembayaran Ditolak oleh Admin
-            </h2>
-            <p className="text-sm text-on-surface-muted">
-              {liveData.rejectionReason ||
-                "Bukti transaksi tidak valid atau nominal tidak sesuai. Silakan hubungi admin Throttle Warriors untuk bantuan."}
-            </p>
+        <section className="rounded-lg bg-primary/15 border border-primary/50 p-5 flex flex-col gap-4">
+          <div className="flex items-start gap-3">
+            <XCircle className="w-6 h-6 text-primary shrink-0 mt-0.5" />
+            <div className="flex flex-col gap-1">
+              <h2 className="font-headline text-headline-sm text-on-surface">
+                Pembayaran Ditolak oleh Admin
+              </h2>
+              <p className="text-sm text-on-surface-muted">
+                {liveData.rejectionReason ||
+                  "Bukti transaksi tidak valid atau nominal tidak sesuai. Silakan unggah ulang bukti transaksi yang benar di bawah."}
+              </p>
+            </div>
           </div>
+
+          {user?.id === liveData.buyerId && (
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <label
+                className={cn(
+                  "inline-flex items-center gap-2 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
+                  reuploadingProof && "opacity-60 pointer-events-none"
+                )}
+              >
+                {reuploadingProof ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4" />
+                )}
+                {reuploadingProof
+                  ? "Mengunggah Ulang Bukti..."
+                  : "Upload Ulang Bukti Transaksi"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={reuploadingProof}
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file || !user || !liveData) return;
+
+                    setReuploadingProof(true);
+                    setActionErr(null);
+                    setActionMsg(null);
+                    try {
+                      const { publicUrl } = await uploadUserImage(
+                        "payment-proofs",
+                        user.id,
+                        file,
+                        { maxWidth: 1280, maxHeight: 1280, quality: 0.88 }
+                      );
+
+                      const res = await fetch("/api/orders/reupload-proof", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          orderId: liveData.orderId,
+                          paymentProofUrl: publicUrl,
+                        }),
+                      });
+                      const json = await res.json();
+                      if (!res.ok) {
+                        setActionErr(
+                          json.error || "Gagal mengunggah ulang bukti transaksi."
+                        );
+                        return;
+                      }
+
+                      setLiveData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              paymentStatus: "pending",
+                              paymentRef: publicUrl,
+                              rejectionReason: null,
+                            }
+                          : prev
+                      );
+                      setActionMsg(
+                        "Bukti transaksi baru berhasil dikirim! Menunggu validasi ulang oleh admin."
+                      );
+                    } catch (err) {
+                      setActionErr(
+                        err instanceof Error
+                          ? err.message
+                          : "Gagal mengunggah ulang bukti transaksi."
+                      );
+                    } finally {
+                      setReuploadingProof(false);
+                    }
+                  }}
+                />
+              </label>
+              <span className="text-[11px] text-on-surface-muted">
+                PNG, JPG, atau WebP. Order akan otomatis kembali ke status Menunggu Validasi.
+              </span>
+            </div>
+          )}
+
+          {actionErr && (
+            <p className="text-xs text-primary font-medium">{actionErr}</p>
+          )}
         </section>
       )}
 

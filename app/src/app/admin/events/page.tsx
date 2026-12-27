@@ -129,6 +129,7 @@ export default function AdminEventsPage() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nowMs] = useState(() => Date.now());
 
   const titleInputRef = useRef<HTMLInputElement>(null);
 
@@ -382,7 +383,7 @@ export default function AdminEventsPage() {
   const publishedCount = events.filter((e) => e.isPublished).length;
   const draftCount = events.filter((e) => !e.isPublished).length;
   const upcomingCount = events.filter(
-    (e) => new Date(e.eventDate).getTime() >= Date.now()
+    (e) => new Date(e.eventDate).getTime() >= nowMs
   ).length;
 
   return (
