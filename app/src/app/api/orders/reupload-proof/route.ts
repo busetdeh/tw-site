@@ -7,7 +7,7 @@ import {
   getR2ObjectKeyFromPublicUrl,
   isR2Configured,
 } from "@/lib/r2";
-import { queueNotification } from "@/lib/notifications";
+import { getAdminNotificationEmails, queueNotification } from "@/lib/notifications";
 import { orderCreatedAdminEmail } from "@/lib/email-templates";
 
 export const runtime = "nodejs";
@@ -147,9 +147,9 @@ export async function POST(req: Request) {
       }
     }
 
-    // Notify admin of revised proof (non-blocking)
-    const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
-    if (adminEmail && adminEmail.includes("@")) {
+    // Notify admin(s) of revised proof (non-blocking)
+    const adminEmails = getAdminNotificationEmails();
+    if (adminEmails.length > 0) {
       const msg = orderCreatedAdminEmail({
         buyerName: order.shipping_address?.full_name || "Buyer",
         buyerWhatsapp: order.shipping_address?.whatsapp || "—",
@@ -161,7 +161,7 @@ export async function POST(req: Request) {
       await queueNotification({
         channel: "email",
         eventType: "order_proof_reuploaded",
-        target: adminEmail,
+        target: adminEmails.join(", "),
         title: `[Revisi Bukti] Order #${order.order_number}`,
         body: msg.text,
         html: msg.html,

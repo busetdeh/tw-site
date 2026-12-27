@@ -13,6 +13,22 @@ export interface SendNotificationPayload {
 }
 
 /**
+ * Parse `ADMIN_NOTIFICATION_EMAIL` yang bisa berisi 1 atau beberapa email
+ * dipisahkan koma (`,`) atau titik koma (`;`).
+ */
+export function getAdminNotificationEmails(): string[] {
+  const raw = process.env.ADMIN_NOTIFICATION_EMAIL || "";
+  return Array.from(
+    new Set(
+      raw
+        .split(/[,;\s]+/)
+        .map((e) => e.trim())
+        .filter((e) => e.includes("@"))
+    )
+  );
+}
+
+/**
  * Helper notifikasi terpusat untuk Throttle Warriors:
  * - Selalu mencatat log ke tabel `notification_logs` (jika service key tersedia).
  * - Jika `FONNTE_TOKEN` diset, otomatis mengirim pesan WhatsApp via Fonnte.
@@ -44,21 +60,29 @@ export async function queueNotification(payload: SendNotificationPayload) {
       payload.target &&
       process.env.RESEND_API_KEY
     ) {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM_EMAIL || "Throttle Warriors <noreply@throttlewarriors.com>",
-          to: [payload.target],
-          subject: payload.title,
-          text: payload.body,
-          ...(payload.html ? { html: payload.html } : {}),
-        }),
-      });
-      status = res.ok ? "sent" : "failed";
+      const recipients = payload.target
+        .split(/[,;]+/)
+        .map((e) => e.trim())
+        .filter((e) => e.includes("@"));
+      if (recipients.length === 0) {
+        status = "failed";
+      } else {
+        const res = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: process.env.RESEND_FROM_EMAIL || "Throttle Warriors <noreply@throttlewarriors.com>",
+            to: recipients,
+            subject: payload.title,
+            text: payload.body,
+            ...(payload.html ? { html: payload.html } : {}),
+          }),
+        });
+        status = res.ok ? "sent" : "failed";
+      }
     }
   } catch {
     status = "failed";

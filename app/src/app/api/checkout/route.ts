@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
-import { queueNotification } from "@/lib/notifications";
+import { getAdminNotificationEmails, queueNotification } from "@/lib/notifications";
 import {
   orderCreatedAdminEmail,
   orderCreatedBuyerEmail,
@@ -420,8 +420,8 @@ export async function POST(request: Request) {
         })
       );
     }
-    const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
-    if (adminEmail && adminEmail.includes("@")) {
+    const adminEmails = getAdminNotificationEmails();
+    if (adminEmails.length > 0) {
       const adminMsg = orderCreatedAdminEmail({
         buyerName: shippingAddress.full_name,
         buyerWhatsapp: shippingAddress.whatsapp,
@@ -434,7 +434,7 @@ export async function POST(request: Request) {
         queueNotification({
           channel: "email",
           eventType: "order_created_admin",
-          target: adminEmail,
+          target: adminEmails.join(", "),
           title: adminMsg.subject,
           body: adminMsg.text,
           html: adminMsg.html,

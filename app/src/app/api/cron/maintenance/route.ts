@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
-import { queueNotification } from "@/lib/notifications";
+import { getAdminNotificationEmails, queueNotification } from "@/lib/notifications";
 import { adminOrderCompletedPayoutEmail } from "@/lib/email-templates";
 
 /**
@@ -72,10 +72,10 @@ export async function GET(request: Request) {
     .lt("updated_at", escrowCutoff)
     .select("id");
 
-  // 3. Remind admin (1x24h) for completed sub_orders without seller_payouts
+  // 3. Remind admin(s) (1x24h) for completed sub_orders without seller_payouts
   let payoutRemindersSent = 0;
-  const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
-  if (adminEmail && adminEmail.includes("@") && process.env.RESEND_API_KEY) {
+  const adminEmails = getAdminNotificationEmails();
+  if (adminEmails.length > 0 && process.env.RESEND_API_KEY) {
     const reminderCutoff = new Date(now - 24 * 60 * 60 * 1000).toISOString();
     const { data: candidateSubs } = await admin
       .from("sub_orders")
@@ -150,7 +150,7 @@ export async function GET(request: Request) {
         const res = await queueNotification({
           channel: "email",
           eventType: eventKey,
-          target: adminEmail,
+          target: adminEmails.join(", "),
           title: msg.subject,
           body: msg.text,
           html: msg.html,

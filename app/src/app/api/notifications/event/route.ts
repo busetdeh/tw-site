@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { queueNotification } from "@/lib/notifications";
+import { getAdminNotificationEmails, queueNotification } from "@/lib/notifications";
 import {
   adminOrderCompletedPayoutEmail,
   eventRegistrationEmail,
@@ -225,8 +225,8 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
 
-      const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
-      if (!adminEmail || !adminEmail.includes("@")) {
+      const adminEmails = getAdminNotificationEmails();
+      if (adminEmails.length === 0) {
         return NextResponse.json({ ok: true, sent: false, reason: "ADMIN_NOTIFICATION_EMAIL not set" });
       }
 
@@ -239,7 +239,7 @@ export async function POST(req: Request) {
       const res = await queueNotification({
         channel: "email",
         eventType: "buyer_completed_order_admin",
-        target: adminEmail,
+        target: adminEmails.join(", "),
         title: msg.subject,
         body: msg.text,
         html: msg.html,
