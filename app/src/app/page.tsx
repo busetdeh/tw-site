@@ -4,6 +4,8 @@ import { ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { HeroCarousel } from "@/components/home/hero-carousel";
+import { PromoHighlight } from "@/components/home/promo-highlight";
+import { PromoPopup } from "@/components/home/promo-popup";
 import { ComingSoonPage } from "@/components/home/coming-soon";
 import {
   COMMUNITY_STATS,
@@ -31,6 +33,7 @@ import type {
   GalleryItem,
   HeroBanner,
   Product,
+  Promotion,
   SiteSettings,
 } from "@/types/database";
 
@@ -52,6 +55,7 @@ async function loadHomeData() {
       galleryRes,
       spotsRes,
       bannersRes,
+      promotionsRes,
       threadsRes,
       pilotCountRes,
       productCountRes,
@@ -101,6 +105,12 @@ async function loadHomeData() {
         .eq("is_active", true)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
+      supabase
+        .from("promotions")
+        .select("*")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false }),
       supabase
         .from("community_posts")
         .select("*")
@@ -176,6 +186,7 @@ async function loadHomeData() {
       gallery: (galleryRes.data ?? []) as GalleryItem[],
       spots: (spotsRes.data ?? []) as FlySpot[],
       banners: (bannersRes.data ?? []) as HeroBanner[],
+      promotions: (promotionsRes.error ? [] : promotionsRes.data ?? []) as Promotion[],
       threads: visibleThreads,
       threadAuthors,
       counts: {
@@ -417,9 +428,20 @@ export default async function HomePage() {
         }))
       : HOME_FLY_SPOTS;
 
+  const nowIso = new Date().toISOString();
+  const activePromotions = (live?.promotions ?? []).filter((p) => {
+    if (!p.is_active) return false;
+    if (p.starts_at && p.starts_at > nowIso) return false;
+    if (p.ends_at && p.ends_at < nowIso) return false;
+    return true;
+  });
+  const highlightPromos = activePromotions.filter((p) => p.show_as_highlight);
+  const popupPromo = activePromotions.find((p) => p.show_as_popup) ?? null;
+
   return (
     <div className="min-h-screen flex flex-col bg-surface">
       <Navbar />
+      <PromoPopup promo={popupPromo} />
 
       <main id="top" className="flex-1">
         {/* Hero Carousel */}
@@ -473,6 +495,9 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* Highlight Promotions */}
+        <PromoHighlight promotions={highlightPromos} />
 
         {/* Featured Marketplace & Rentals */}
         <section id="marketplace" className="py-16 border-b border-outline">

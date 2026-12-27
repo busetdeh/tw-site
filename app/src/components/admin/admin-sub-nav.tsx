@@ -14,6 +14,7 @@ import {
   Image as ImageIcon,
   Mail,
   MapPin,
+  Megaphone,
   MessageSquare,
   Newspaper,
   Package,
@@ -104,6 +105,7 @@ const ECOMMERCE_ITEMS: SidebarItem[] = [
 
 const CONTENT_ITEMS: SidebarItem[] = [
   { label: "Hero Banners", href: "/admin/banners", match: "prefix", icon: ImageIcon },
+  { label: "Promotions", href: "/admin/promotions", match: "prefix", icon: Megaphone },
   { label: "Events", href: "/admin/events", match: "prefix", icon: CalendarDays },
   { label: "News & Blog", href: "/admin/news", match: "prefix", icon: Newspaper },
   { label: "Fly Spots", href: "/admin/fly-spots", match: "prefix", icon: MapPin },

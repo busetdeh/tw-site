@@ -122,6 +122,25 @@ export interface ProductVariant {
   stock: number;
 }
 
+export interface Promotion {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  badge_text: string;
+  image_url: string | null;
+  cta_label: string;
+  cta_href: string;
+  promo_code: string | null;
+  show_as_highlight: boolean;
+  show_as_popup: boolean;
+  is_active: boolean;
+  starts_at: string | null;
+  ends_at: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Order {
   id: string;
   order_number: string;

@@ -169,7 +169,8 @@ export type StorageRecordTable =
   | "events"
   | "fly_spots"
   | "seller_payouts"
-  | "event_registration_forms";
+  | "event_registration_forms"
+  | "promotions";
 
 export async function deleteStorageRecord(
   table: StorageRecordTable,

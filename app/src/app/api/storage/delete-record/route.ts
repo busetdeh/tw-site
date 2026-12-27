@@ -62,6 +62,11 @@ const RECORDS: Record<string, RecordConfig> = {
     allowedPrefixes: ["gallery/"],
     adminOnly: true,
   },
+  promotions: {
+    imageColumns: ["image_url"],
+    allowedPrefixes: ["gallery/"],
+    adminOnly: true,
+  },
 };
 
 function collectStrings(value: unknown): string[] {
