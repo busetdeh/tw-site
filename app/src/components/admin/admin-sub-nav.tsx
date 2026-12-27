@@ -68,7 +68,7 @@ function playNewOrderChime() {
 
     playTone(880, now, 0.22);
     playTone(1174.66, now + 0.16, 0.32);
-    setTimeout(() => ctx.close().catch(() => {}), 800);
+    setTimeout(() => ctx.close().catch(() => { }), 800);
   } catch {
     // Ignore autoplay errors until user interacts
   }
@@ -107,7 +107,7 @@ const CONTENT_ITEMS: SidebarItem[] = [
   { label: "Fly Spots", href: "/admin/fly-spots", match: "prefix", icon: MapPin },
   { label: "Gallery", href: "/admin/gallery", match: "prefix", icon: ImageIcon },
   { label: "Community Feed", href: "/admin/community", match: "prefix", icon: MessageSquare },
-  { label: "Pilots", href: "/admin/pilots", match: "prefix", icon: Users },
+  { label: "Admin & Pilots", href: "/admin/pilots", match: "prefix", icon: Users },
   { label: "Site Info & Social", href: "/admin/site-settings", match: "prefix", icon: Globe },
 ];
 
