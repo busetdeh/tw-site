@@ -9,6 +9,7 @@ import {
   orderRejectedEmail,
   orderShippedEmail,
   rentalStatusEmail,
+  sellerNewPaidOrderEmail,
 } from "@/lib/email-templates";
 
 export const runtime = "nodejs";
@@ -166,7 +167,7 @@ export async function POST(req: Request) {
       order_number: string;
       buyer_id: string;
       total_amount: number;
-      shipping_address?: { full_name?: string; email?: string };
+      shipping_address?: { full_name?: string; email?: string; city?: string };
       rejection_reason?: string | null;
     };
 
@@ -220,6 +221,82 @@ export async function POST(req: Request) {
       body: msg.text,
       html: msg.html,
     });
+
+    // When admin approves payment (PAID), notify each seller in sub_orders
+    if (event === "approved") {
+      const { data: subsRaw } = await admin
+        .from("sub_orders")
+        .select("id, seller_id, courier, subtotal")
+        .eq("order_id", order.id);
+
+      const subs = (subsRaw ?? []) as {
+        id: string;
+        seller_id: string;
+        courier: string | null;
+        subtotal: number;
+      }[];
+
+      if (subs.length > 0) {
+        const subIds = subs.map((s) => s.id);
+        const sellerIds = Array.from(new Set(subs.map((s) => s.seller_id)));
+
+        const [itemsRes, profilesRes] = await Promise.all([
+          admin
+            .from("order_items")
+            .select("sub_order_id, quantity, products(name)")
+            .in("sub_order_id", subIds),
+          admin
+            .from("profiles")
+            .select("id, full_name, callsign")
+            .in("id", sellerIds),
+        ]);
+
+        const itemsBySub = new Map<string, string[]>();
+        for (const it of (itemsRes.data ?? []) as {
+          sub_order_id: string;
+          quantity: number;
+          products?: { name?: string } | null;
+        }[]) {
+          const list = itemsBySub.get(it.sub_order_id) ?? [];
+          list.push(`${it.products?.name || "Produk"} x${it.quantity}`);
+          itemsBySub.set(it.sub_order_id, list);
+        }
+
+        const sellerNameMap = new Map<string, string>();
+        for (const pr of (profilesRes.data ?? []) as {
+          id: string;
+          full_name?: string | null;
+          callsign?: string | null;
+        }[]) {
+          sellerNameMap.set(pr.id, pr.full_name || pr.callsign || "Seller");
+        }
+
+        const sellerTasks = subs.map(async (sub) => {
+          const sellerEmail = await resolveUserEmail(admin, sub.seller_id);
+          if (!sellerEmail) return;
+          const sellerMsg = sellerNewPaidOrderEmail({
+            sellerName: sellerNameMap.get(sub.seller_id) || "Seller",
+            orderNumber: order.order_number,
+            buyerName,
+            buyerCity: order.shipping_address?.city || "Indonesia",
+            courier: sub.courier || "Kurir",
+            subtotal: sub.subtotal,
+            itemsSummary: (itemsBySub.get(sub.id) ?? ["Produk order"]).join(", "),
+          });
+          await queueNotification({
+            recipientId: sub.seller_id,
+            channel: "email",
+            eventType: "seller_new_paid_order",
+            target: sellerEmail,
+            title: sellerMsg.subject,
+            body: sellerMsg.text,
+            html: sellerMsg.html,
+          });
+        });
+
+        await Promise.allSettled(sellerTasks);
+      }
+    }
 
     return NextResponse.json({ ok: true, sent: res.status === "sent", status: res.status });
   } catch (err) {

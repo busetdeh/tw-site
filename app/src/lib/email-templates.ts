@@ -505,3 +505,33 @@ export function adminOrderCompletedPayoutEmail(params: {
     }),
   };
 }
+
+export function sellerNewPaidOrderEmail(params: {
+  sellerName: string;
+  orderNumber: string;
+  buyerName: string;
+  buyerCity: string;
+  courier: string;
+  subtotal: number;
+  itemsSummary: string;
+}) {
+  return {
+    subject: `[Pesanan Baru Lunas] Order #${params.orderNumber} — ${formatIdr(params.subtotal)}`,
+    ...renderTwEmail({
+      badge: "Pesanan Baru • Lunas",
+      title: `Ada Pesanan Baru untuk Produk Anda!`,
+      greeting: `Halo ${params.sellerName},`,
+      intro: "Pembayaran pembeli telah diverifikasi LUNAS oleh admin Throttle Warriors. Mohon segera siapkan dan proses pesanan sesuai metode pengiriman di bawah.",
+      details: [
+        { label: "Nomor Order", value: `#${params.orderNumber}` },
+        { label: "Produk", value: params.itemsSummary },
+        { label: "Pembeli", value: `${params.buyerName} (${params.buyerCity})` },
+        { label: "Pengiriman", value: params.courier },
+        { label: "Subtotal Anda", value: formatIdr(params.subtotal) },
+      ],
+      ctaLabel: "Proses di Dashboard Seller",
+      ctaUrl: `${DEFAULT_APP_URL}/dashboard/selling`,
+      accentColor: "#10b981",
+    }),
+  };
+}
