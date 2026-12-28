@@ -17,6 +17,9 @@ import {
   DEFAULT_BLOCKED_WORDS,
   DEFAULT_MODERATION_RULES,
   findBlockedWords,
+  PRESET_PROFANITY_WORDS,
+  PRESET_SARA_WORDS,
+  PRESET_SPAM_SCAM_WORDS,
 } from "@/lib/moderation-filter";
 import type {
   CommunityModerationRules,
@@ -34,6 +37,12 @@ const QUICK_PRESETS = [
   "togel",
   "scam",
   "penipu",
+];
+
+const BULK_PRESETS = [
+  { label: "+ Preset Anti-SARA", words: PRESET_SARA_WORDS },
+  { label: "+ Preset Kata Kotor", words: PRESET_PROFANITY_WORDS },
+  { label: "+ Preset Spam & Judol", words: PRESET_SPAM_SCAM_WORDS },
 ];
 
 export function CommunityWordFilter() {
@@ -318,6 +327,21 @@ export function CommunityWordFilter() {
             Tambah Kata
           </button>
         </form>
+
+        {/* Bulk Category Presets */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] text-on-surface-muted mr-1">Tambah massal:</span>
+          {BULK_PRESETS.map((bp) => (
+            <button
+              key={bp.label}
+              type="button"
+              onClick={() => addWords(bp.words.join(","))}
+              className="px-2.5 py-1 rounded-sm bg-surface-deep border border-outline-strong hover:border-secondary text-[11px] font-semibold text-on-surface cursor-pointer transition-colors"
+            >
+              {bp.label} ({bp.words.length})
+            </button>
+          ))}
+        </div>
 
         {/* Quick Presets */}
         <div className="flex flex-wrap items-center gap-1.5">
