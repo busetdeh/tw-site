@@ -12,6 +12,7 @@ import {
   Flame,
   Heart,
   ImagePlus,
+  Link2,
   Loader2,
   MessageCircle,
   Pin,
@@ -39,6 +40,15 @@ import {
   DEFAULT_MODERATION_RULES,
   findBlockedWords,
 } from "@/lib/moderation-filter";
+import {
+  extractTwLinksFromText,
+  findDisallowedUrlsInText,
+  normalizeTwLink,
+  TW_LINK_ERROR_MSG,
+  type CommunityLinkCategory,
+  type ParsedTwLink,
+} from "@/lib/community-links";
+import { TwLinkCard } from "@/components/community/tw-link-card";
 import type {
   CommunityModerationRules,
   CommunityModerationStatus,
@@ -92,6 +102,19 @@ export function CommunityFeedClient() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [posting, setPosting] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
+
+  // TW-only Link attachment state
+  const [linkPanelOpen, setLinkPanelOpen] = useState(false);
+  const [linkTab, setLinkTab] = useState<"paste" | CommunityLinkCategory>("paste");
+  const [linkInput, setLinkInput] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [attachedLink, setAttachedLink] = useState<ParsedTwLink | null>(null);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerItems, setPickerItems] = useState<{
+    marketplace: ParsedTwLink[];
+    news: ParsedTwLink[];
+    event: ParsedTwLink[];
+  } | null>(null);
 
   // Replies state
   const [openReplies, setOpenReplies] = useState<Record<string, boolean>>({});
@@ -401,10 +424,118 @@ export function CommunityFeedClient() {
     }
   };
 
+  const loadPickerItems = useCallback(async () => {
+    if (pickerItems || !supabaseReady) return;
+    setPickerLoading(true);
+    try {
+      const supabase = createClient();
+      const [prodsRes, newsRes, eventsRes] = await Promise.all([
+        supabase
+          .from("products")
+          .select("slug, name, listing_type")
+          .eq("moderation_status", "approved")
+          .eq("is_active", true)
+          .order("created_at", { ascending: false })
+          .limit(20),
+        supabase
+          .from("news_posts")
+          .select("slug, title")
+          .eq("is_published", true)
+          .order("published_at", { ascending: false })
+          .limit(20),
+        supabase
+          .from("events")
+          .select("slug, title, city")
+          .eq("is_published", true)
+          .order("event_date", { ascending: false })
+          .limit(20),
+      ]);
+
+      const marketplace: ParsedTwLink[] = (
+        (prodsRes.data ?? []) as {
+          slug: string;
+          name: string;
+          listing_type: string;
+        }[]
+      ).map((p) => ({
+        href: p.listing_type === "rental" ? `/rentals/${p.slug}` : `/shop/${p.slug}`,
+        category: "marketplace",
+        label: p.name,
+        sublabel:
+          p.listing_type === "rental"
+            ? "Unit Rental di TW Marketplace"
+            : p.listing_type === "official_merch"
+              ? "Official Merch di TW Marketplace"
+              : "Produk di TW Marketplace",
+        slug: p.slug,
+      }));
+
+      const news: ParsedTwLink[] = (
+        (newsRes.data ?? []) as { slug: string; title: string }[]
+      ).map((n) => ({
+        href: `/news/${n.slug}`,
+        category: "news",
+        label: n.title,
+        sublabel: "Berita di Throttle Warriors",
+        slug: n.slug,
+      }));
+
+      const event: ParsedTwLink[] = (
+        (eventsRes.data ?? []) as {
+          slug: string;
+          title: string;
+          city: string | null;
+        }[]
+      ).map((ev) => ({
+        href: `/events/register?event=${encodeURIComponent(ev.slug)}`,
+        category: "event",
+        label: ev.title,
+        sublabel: ev.city ? `Event TW • ${ev.city}` : "Event Resmi Throttle Warriors",
+        slug: ev.slug,
+      }));
+
+      setPickerItems({ marketplace, news, event });
+    } catch {
+      setPickerItems({ marketplace: [], news: [], event: [] });
+    } finally {
+      setPickerLoading(false);
+    }
+  }, [pickerItems, supabaseReady]);
+
+  const handleApplyPastedLink = () => {
+    const res = normalizeTwLink(linkInput);
+    if (!res.ok) {
+      setLinkError(res.error);
+      return;
+    }
+    setAttachedLink(res.link);
+    setLinkInput("");
+    setLinkError(null);
+    setLinkPanelOpen(false);
+  };
+
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    const text = content.trim();
-    if (!text) return;
+    const rawText = content.trim();
+    if (!rawText && !attachedLink) return;
+
+    const badUrls = findDisallowedUrlsInText(rawText);
+    if (badUrls.length > 0) {
+      setErrorMsg(`${TW_LINK_ERROR_MSG} (${badUrls[0]})`);
+      return;
+    }
+
+    const text =
+      attachedLink && !rawText.includes(attachedLink.href)
+        ? rawText
+          ? `${rawText}\n${attachedLink.href}`
+          : attachedLink.href
+        : rawText;
+
+    if (text.length > MAX_CHARS) {
+      setErrorMsg(`Panjang postingan termasuk link melebihi ${MAX_CHARS} karakter.`);
+      return;
+    }
 
     const filterResult = evaluateContentFilter(text);
     if (filterResult.blocked) {
@@ -438,6 +569,8 @@ export function CommunityFeedClient() {
       setPosts((prev) => [demoNew, ...prev]);
       setContent("");
       setImages([]);
+      setAttachedLink(null);
+      setLinkPanelOpen(false);
       setComposerOpen(false);
       showToast(
         filterResult.status === "warning"
@@ -463,6 +596,8 @@ export function CommunityFeedClient() {
       if (error) throw error;
       setContent("");
       setImages([]);
+      setAttachedLink(null);
+      setLinkPanelOpen(false);
       setComposerOpen(false);
       showToast(
         filterResult.status === "warning"
@@ -480,6 +615,12 @@ export function CommunityFeedClient() {
   const handleReplySubmit = async (parentId: string, parentTag: CommunityTag) => {
     const text = (replyDrafts[parentId] || "").trim();
     if (!text) return;
+
+    const badUrls = findDisallowedUrlsInText(text);
+    if (badUrls.length > 0) {
+      setErrorMsg(`${TW_LINK_ERROR_MSG} (${badUrls[0]})`);
+      return;
+    }
 
     const filterResult = evaluateContentFilter(text);
     if (filterResult.blocked) {
@@ -792,39 +933,54 @@ export function CommunityFeedClient() {
             Konten ini telah dihapus oleh moderator komunitas.
           </p>
         ) : (
-          <>
-            <p className="font-body text-sm sm:text-[15px] leading-6 text-on-surface whitespace-pre-wrap break-words">
-              {post.content}
-            </p>
-
-            {post.images.length > 0 && (
-              <div
-                className={cn(
-                  "grid gap-2",
-                  post.images.length === 1 ? "grid-cols-1" : "grid-cols-2"
+          (() => {
+            const { body, links } = extractTwLinksFromText(post.content);
+            return (
+              <>
+                {body && (
+                  <p className="font-body text-sm sm:text-[15px] leading-6 text-on-surface whitespace-pre-wrap break-words">
+                    {body}
+                  </p>
                 )}
-              >
-                {post.images.map((src, idx) => (
+
+                {links.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {links.map((lk) => (
+                      <TwLinkCard key={`${post.id}-lk-${lk.href}`} link={lk} />
+                    ))}
+                  </div>
+                )}
+
+                {post.images.length > 0 && (
                   <div
-                    key={`${post.id}-img-${idx}`}
                     className={cn(
-                      "relative rounded-md overflow-hidden border border-outline bg-surface-deep",
-                      post.images.length === 1 ? "aspect-video" : "aspect-square"
+                      "grid gap-2",
+                      post.images.length === 1 ? "grid-cols-1" : "grid-cols-2"
                     )}
                   >
-                    <Image
-                      src={src}
-                      alt={`Lampiran ${idx + 1} oleh @${post.author.callsign}`}
-                      fill
-                      sizes="(max-width: 672px) 100vw, 600px"
-                      unoptimized={src.startsWith("http") || src.startsWith("blob:")}
-                      className="object-cover"
-                    />
+                    {post.images.map((src, idx) => (
+                      <div
+                        key={`${post.id}-img-${idx}`}
+                        className={cn(
+                          "relative rounded-md overflow-hidden border border-outline bg-surface-deep",
+                          post.images.length === 1 ? "aspect-video" : "aspect-square"
+                        )}
+                      >
+                        <Image
+                          src={src}
+                          alt={`Lampiran ${idx + 1} oleh @${post.author.callsign}`}
+                          fill
+                          sizes="(max-width: 672px) 100vw, 600px"
+                          unoptimized={src.startsWith("http") || src.startsWith("blob:")}
+                          className="object-cover"
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </>
+                )}
+              </>
+            );
+          })()
         )}
 
         {/* Actions */}
@@ -1289,6 +1445,134 @@ export function CommunityFeedClient() {
                 </div>
               )}
 
+              {attachedLink && (
+                <TwLinkCard
+                  link={attachedLink}
+                  compact
+                  onRemove={() => setAttachedLink(null)}
+                />
+              )}
+
+              {linkPanelOpen && (
+                <div className="rounded-md bg-surface-deep border border-outline p-3 flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          ["paste", "Paste Link TW"],
+                          ["marketplace", "Marketplace"],
+                          ["news", "News"],
+                          ["event", "Event"],
+                        ] as const
+                      ).map(([tabKey, tabLabel]) => (
+                        <button
+                          key={tabKey}
+                          type="button"
+                          onClick={() => {
+                            setLinkTab(tabKey);
+                            setLinkError(null);
+                            if (tabKey !== "paste") {
+                              loadPickerItems();
+                            }
+                          }}
+                          className={cn(
+                            "px-2.5 py-1 rounded-sm text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors",
+                            linkTab === tabKey
+                              ? "bg-primary text-on-primary"
+                              : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+                          )}
+                        >
+                          {tabLabel}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLinkPanelOpen(false);
+                        setLinkError(null);
+                      }}
+                      aria-label="Tutup panel link TW"
+                      className="p-1 text-on-surface-muted hover:text-on-surface cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {linkTab === "paste" ? (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={linkInput}
+                          onChange={(e) => {
+                            setLinkInput(e.target.value);
+                            if (linkError) setLinkError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleApplyPastedLink();
+                            }
+                          }}
+                          placeholder="Tempel link TW: /shop/..., /rentals/..., /seller/..., /news/..., atau /events..."
+                          className="flex-1 rounded bg-surface-container border border-outline focus:border-secondary focus:ring-0 text-xs text-on-surface px-3 py-2"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleApplyPastedLink}
+                          className="px-3.5 py-2 rounded bg-secondary text-on-secondary text-xs font-semibold uppercase tracking-wider cursor-pointer shrink-0"
+                        >
+                          Tempel
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-on-surface-muted">
+                        Wajib dari halaman website Throttle Warriors (Marketplace, News, atau Event). Link eksternal akan ditolak.
+                      </p>
+                      {linkError && (
+                        <p className="text-xs text-primary">{linkError}</p>
+                      )}
+                    </div>
+                  ) : pickerLoading ? (
+                    <div className="py-4 flex items-center justify-center gap-2 text-xs text-on-surface-muted">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                      Memuat daftar {linkTab}...
+                    </div>
+                  ) : !pickerItems || pickerItems[linkTab].length === 0 ? (
+                    <p className="py-3 text-center text-xs text-on-surface-muted">
+                      Belum ada item {linkTab} yang tersedia saat ini.
+                    </p>
+                  ) : (
+                    <div className="max-h-48 overflow-y-auto divide-y divide-outline rounded border border-outline bg-surface-container">
+                      {pickerItems[linkTab].map((item) => (
+                        <button
+                          key={item.href}
+                          type="button"
+                          onClick={() => {
+                            setAttachedLink(item);
+                            setLinkPanelOpen(false);
+                            setLinkError(null);
+                          }}
+                          className="w-full px-3 py-2 text-left hover:bg-surface-container-high flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-on-surface truncate">
+                              {item.label}
+                            </p>
+                            <p className="text-[10px] font-mono text-on-surface-muted truncate">
+                              {item.href}
+                            </p>
+                          </div>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-secondary shrink-0">
+                            Pilih
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <select
@@ -1323,6 +1607,23 @@ export function CommunityFeedClient() {
                     </label>
                   )}
 
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLinkPanelOpen((prev) => !prev);
+                      setLinkError(null);
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs cursor-pointer transition-colors",
+                      linkPanelOpen || attachedLink
+                        ? "border-secondary text-secondary bg-secondary/10"
+                        : "border-outline-strong hover:border-secondary text-on-surface-muted hover:text-on-surface"
+                    )}
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>{attachedLink ? "Ganti Link TW" : "Link TW"}</span>
+                  </button>
+
                   <span className="text-[11px] text-on-surface-muted tabular-nums">
                     {content.length}/{MAX_CHARS}
                   </span>
@@ -1330,7 +1631,7 @@ export function CommunityFeedClient() {
 
                 <button
                   type="submit"
-                  disabled={posting || uploadingImage || !content.trim()}
+                  disabled={posting || uploadingImage || (!content.trim() && !attachedLink)}
                   className="inline-flex items-center gap-1.5 px-5 py-2 rounded bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
                 >
                   {posting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
