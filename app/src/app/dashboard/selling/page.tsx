@@ -8,6 +8,7 @@ import {
   Clock,
   Loader2,
   Package,
+  Pencil,
   Plus,
   RefreshCw,
   ShoppingBag,
@@ -21,8 +22,13 @@ import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { uploadUserImage } from "@/lib/supabase/storage";
+import {
+  buildVariantLabel,
+  ProductVariantsEditor,
+  type VariantDraft,
+} from "@/components/admin/product-variants-editor";
 import { cn, formatRupiah } from "@/lib/utils";
-import type { PlatformSettings, Product, SubOrder } from "@/types/database";
+import type { PlatformSettings, Product, ProductVariant, SubOrder } from "@/types/database";
 
 const SHIPPING_SLA_HOURS = 12;
 
@@ -70,6 +76,7 @@ interface SellerListingRow {
   stock: number;
   status: "Live" | "Pending Approval" | "Rejected";
   note?: string | null;
+  variants: VariantDraft[];
 }
 
 function computeFee(price: number, settings: PlatformSettings): number {
@@ -110,11 +117,14 @@ export default function SellerHubPage() {
     updated_at: "",
   });
 
-  // Add listing modal state
+  // Add / Edit listing modal state
+  const [editingListingId, setEditingListingId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newCondition, setNewCondition] = useState<"new" | "used">("used");
   const [newPrice, setNewPrice] = useState(500000);
   const [newStock, setNewStock] = useState(1);
+  const [newVariants, setNewVariants] = useState<VariantDraft[]>([]);
+  const [removedVariantIds, setRemovedVariantIds] = useState<string[]>([]);
   const [newImage, setNewImage] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -168,27 +178,46 @@ export default function SellerHubPage() {
     if (!user) return;
     const { data: prods } = await supabase
       .from("products")
-      .select("*, product_variants(stock)")
+      .select("*, product_variants(id, sku, label, attributes, price_override, stock)")
       .eq("seller_id", user.id)
       .order("created_at", { ascending: false });
 
     if (prods) {
       setListings(
-        (prods as (Product & { product_variants?: { stock: number }[] })[]).map(
-          (p) => ({
-            id: p.id,
-            title: p.name,
-            condition: p.condition === "used" ? "Used" : "New",
-            price: p.base_price,
-            stock: p.product_variants?.[0]?.stock ?? 1,
-            status:
-              p.moderation_status === "approved"
-                ? "Live"
-                : p.moderation_status === "rejected"
-                  ? "Rejected"
-                  : "Pending Approval",
-            note: p.moderation_note,
-          })
+        (prods as (Product & { product_variants?: ProductVariant[] })[]).map(
+          (p) => {
+            const rawVars = p.product_variants ?? [];
+            const mappedVars: VariantDraft[] = rawVars.map((v) => ({
+              id: v.id,
+              label: v.label || "Default",
+              color: String(v.attributes?.color || ""),
+              size: String(v.attributes?.size || ""),
+              priceOverride:
+                v.price_override !== null && v.price_override !== undefined
+                  ? String(v.price_override)
+                  : "",
+              stock: Number(v.stock ?? 0),
+            }));
+            const totalStock =
+              rawVars.length > 0
+                ? rawVars.reduce((sum, v) => sum + Number(v.stock ?? 0), 0)
+                : 1;
+            return {
+              id: p.id,
+              title: p.name,
+              condition: p.condition === "used" ? "Used" : "New",
+              price: p.base_price,
+              stock: totalStock,
+              status:
+                p.moderation_status === "approved"
+                  ? "Live"
+                  : p.moderation_status === "rejected"
+                    ? "Rejected"
+                    : "Pending Approval",
+              note: p.moderation_note,
+              variants: mappedVars,
+            };
+          }
         )
       );
     }
@@ -363,6 +392,38 @@ export default function SellerHubPage() {
     };
   }, [user, fetchData]);
 
+  const openAddListingModal = () => {
+    setEditingListingId(null);
+    setNewTitle("");
+    setNewCondition("used");
+    setNewPrice(500000);
+    setNewStock(1);
+    setNewVariants([]);
+    setRemovedVariantIds([]);
+    setNewImage(null);
+    setErrorMsg(null);
+    setModalOpen(true);
+  };
+
+  const openEditListingModal = (l: SellerListingRow) => {
+    setEditingListingId(l.id);
+    setNewTitle(l.title);
+    setNewCondition(l.condition === "Used" ? "used" : "new");
+    setNewPrice(l.price);
+    setNewStock(l.stock);
+    setNewVariants(
+      l.variants.filter(
+        (v) =>
+          v.label &&
+          !["default", "new", "used"].includes(v.label.toLowerCase())
+      )
+    );
+    setRemovedVariantIds([]);
+    setNewImage(null);
+    setErrorMsg(null);
+    setModalOpen(true);
+  };
+
   const handleSubmitListing = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = newTitle.trim();
@@ -372,20 +433,7 @@ export default function SellerHubPage() {
     }
 
     if (!user || !isSupabaseConfigured()) {
-      setListings((prev) => [
-        {
-          id: `demo-${Date.now()}`,
-          title: cleanTitle,
-          condition: newCondition === "used" ? "Used" : "New",
-          price: newPrice,
-          stock: newStock,
-          status: "Pending Approval",
-        },
-        ...prev,
-      ]);
-      setModalOpen(false);
-      setNewTitle("");
-      setNewImage(null);
+      setErrorMsg("Login dengan Supabase aktif untuk menambah atau mengedit produk.");
       return;
     }
 
@@ -393,39 +441,147 @@ export default function SellerHubPage() {
     setErrorMsg(null);
     try {
       const supabase = createClient();
-      let imageUrl = "/images/shop/image_3.png";
+      let uploadedUrl: string | undefined;
       if (newImage) {
         const uploaded = await uploadUserImage("products", user.id, newImage);
-        imageUrl = uploaded.publicUrl;
+        uploadedUrl = uploaded.publicUrl;
       }
 
-      const { data: created, error } = await supabase
-        .from("products")
-        .insert({
-          seller_id: user.id,
-          listing_type: "sparepart",
+      const validVariants = newVariants
+        .map((v) => ({
+          ...v,
+          label: buildVariantLabel(v.color, v.size, v.label),
+        }))
+        .filter((v) => v.label && v.label.toLowerCase() !== "default");
+
+      if (editingListingId) {
+        const updatePayload: Record<string, unknown> = {
           name: cleanTitle,
-          slug: makeSlug(cleanTitle),
           condition: newCondition,
           base_price: newPrice,
-          deposit_amount: 0,
-          weight_grams: 250,
-          origin_city_name: profile?.city_name || "Bandung",
-          images: [imageUrl],
-          is_active: true,
-        })
-        .select("id")
-        .single();
-      if (error) throw error;
+        };
+        if (uploadedUrl) {
+          updatePayload.images = [uploadedUrl];
+        }
+        const { error } = await supabase
+          .from("products")
+          .update(updatePayload)
+          .eq("id", editingListingId)
+          .eq("seller_id", user.id);
+        if (error) throw error;
 
-      await supabase.from("product_variants").insert({
-        product_id: created.id,
-        label: newCondition === "used" ? "Used" : "New",
-        stock: newStock,
-      });
+        if (removedVariantIds.length > 0) {
+          await supabase
+            .from("product_variants")
+            .delete()
+            .in("id", removedVariantIds);
+        }
+
+        const existingRow = listings.find((x) => x.id === editingListingId);
+        if (validVariants.length > 0) {
+          const placeholders = (existingRow?.variants ?? []).filter(
+            (v) =>
+              v.id &&
+              ["default", "new", "used"].includes(v.label.toLowerCase())
+          );
+          if (placeholders.length > 0) {
+            await supabase
+              .from("product_variants")
+              .delete()
+              .in(
+                "id",
+                placeholders.map((p) => p.id!)
+              );
+          }
+
+          for (const v of validVariants) {
+            const attributes: Record<string, string> = {};
+            if (v.color.trim()) attributes.color = v.color.trim();
+            if (v.size.trim()) attributes.size = v.size.trim();
+            const overrideNum = Number(v.priceOverride.replace(/[^0-9]/g, ""));
+            const payload = {
+              label: v.label,
+              attributes,
+              price_override: overrideNum > 0 ? overrideNum : null,
+              stock: Math.max(0, Number(v.stock) || 0),
+            };
+            if (v.id) {
+              await supabase
+                .from("product_variants")
+                .update(payload)
+                .eq("id", v.id);
+            } else {
+              await supabase.from("product_variants").insert({
+                product_id: editingListingId,
+                ...payload,
+              });
+            }
+          }
+        } else {
+          const firstVarId = existingRow?.variants?.[0]?.id;
+          if (firstVarId) {
+            await supabase
+              .from("product_variants")
+              .update({ stock: newStock })
+              .eq("id", firstVarId);
+          } else {
+            await supabase.from("product_variants").insert({
+              product_id: editingListingId,
+              label: newCondition === "used" ? "Used" : "New",
+              stock: newStock,
+            });
+          }
+        }
+      } else {
+        const { data: created, error } = await supabase
+          .from("products")
+          .insert({
+            seller_id: user.id,
+            listing_type: "sparepart",
+            name: cleanTitle,
+            slug: makeSlug(cleanTitle),
+            condition: newCondition,
+            base_price: newPrice,
+            deposit_amount: 0,
+            weight_grams: 250,
+            origin_city_name: profile?.city_name || "Bandung",
+            images: [uploadedUrl || "/images/shop/image_3.png"],
+            is_active: true,
+          })
+          .select("id")
+          .single();
+        if (error) throw error;
+
+        if (validVariants.length > 0) {
+          await supabase.from("product_variants").insert(
+            validVariants.map((v) => {
+              const attributes: Record<string, string> = {};
+              if (v.color.trim()) attributes.color = v.color.trim();
+              if (v.size.trim()) attributes.size = v.size.trim();
+              const overrideNum = Number(v.priceOverride.replace(/[^0-9]/g, ""));
+              return {
+                product_id: created.id,
+                label: v.label,
+                attributes,
+                price_override: overrideNum > 0 ? overrideNum : null,
+                stock: Math.max(0, Number(v.stock) || 0),
+              };
+            })
+          );
+        } else {
+          await supabase.from("product_variants").insert({
+            product_id: created.id,
+            label: newCondition === "used" ? "Used" : "New",
+            stock: newStock,
+          });
+        }
+      }
 
       setModalOpen(false);
+      setEditingListingId(null);
       setNewTitle("");
+      setNewVariants([]);
+      setRemovedVariantIds([]);
       setNewImage(null);
       await fetchData();
     } catch (err) {
@@ -511,10 +667,7 @@ export default function SellerHubPage() {
             )}
             <button
               type="button"
-              onClick={() => {
-                setErrorMsg(null);
-                setModalOpen(true);
-              }}
+              onClick={openAddListingModal}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -671,14 +824,26 @@ export default function SellerHubPage() {
                     <th className="py-2.5 pr-4">Condition</th>
                     <th className="py-2.5 pr-4">Price</th>
                     <th className="py-2.5 pr-4">Stock</th>
-                    <th className="py-2.5">Moderation Status</th>
+                    <th className="py-2.5 pr-4">Moderation Status</th>
+                    <th className="py-2.5 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline">
-                  {listings.map((l) => (
+                  {listings.map((l) => {
+                    const variantCount = l.variants.filter(
+                      (v) =>
+                        v.label &&
+                        !["default", "new", "used"].includes(v.label.toLowerCase())
+                    ).length;
+                    return (
                     <tr key={l.id}>
                       <td className="py-3 pr-4">
                         <p className="font-medium text-on-surface">{l.title}</p>
+                        {variantCount > 0 && (
+                          <p className="text-[11px] text-on-surface-muted mt-0.5 tabular-nums">
+                            {variantCount} varian (warna/size)
+                          </p>
+                        )}
                         {l.note && (
                           <p className="text-xs text-primary mt-0.5">
                             Catatan Admin: {l.note}
@@ -688,7 +853,7 @@ export default function SellerHubPage() {
                       <td className="py-3 pr-4 text-on-surface-muted">{l.condition}</td>
                       <td className="py-3 pr-4 tabular-nums">{formatRupiah(l.price)}</td>
                       <td className="py-3 pr-4 tabular-nums">{l.stock}</td>
-                      <td className="py-3">
+                      <td className="py-3 pr-4">
                         <span
                           className={cn(
                             "px-2 py-0.5 rounded-sm text-xs font-semibold uppercase whitespace-nowrap",
@@ -700,8 +865,18 @@ export default function SellerHubPage() {
                           {l.status}
                         </span>
                       </td>
+                      <td className="py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditListingModal(l)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-outline-strong hover:border-secondary text-[11px] font-semibold uppercase text-on-surface cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          Edit
+                        </button>
+                      </td>
                     </tr>
-                  ))}
+                  );})}
                 </tbody>
               </table>
             )
@@ -873,13 +1048,15 @@ export default function SellerHubPage() {
 
       {/* Add Listing Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs overflow-y-auto">
           <form
             onSubmit={handleSubmitListing}
-            className="w-full max-w-lg rounded-md bg-surface-container border border-outline p-6 flex flex-col gap-4"
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-md bg-surface-container border border-outline p-6 flex flex-col gap-4 my-auto"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-headline text-headline-md uppercase">Add New Listing</h2>
+              <h2 className="font-headline text-headline-md uppercase">
+                {editingListingId ? "Edit Listing" : "Add New Listing"}
+              </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
@@ -933,6 +1110,18 @@ export default function SellerHubPage() {
                 className="rounded bg-surface border border-outline text-sm px-3 py-2.5 text-on-surface tabular-nums"
               />
             </div>
+
+            <ProductVariantsEditor
+              variants={newVariants}
+              onChange={setNewVariants}
+              onRemoveExisting={(id) =>
+                setRemovedVariantIds((prev) =>
+                  prev.includes(id) ? prev : [...prev, id]
+                )
+              }
+              defaultStock={newStock}
+              basePrice={newPrice}
+            />
 
             {user && (
               <label className="inline-flex items-center gap-2 px-3 py-2 rounded border border-outline bg-surface text-xs text-on-surface-muted hover:text-on-surface cursor-pointer w-fit">

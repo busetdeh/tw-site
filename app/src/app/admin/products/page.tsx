@@ -6,13 +6,18 @@ import Image from "next/image";
 import { Loader2, Plus, Upload } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
+import {
+  buildVariantLabel,
+  ProductVariantsEditor,
+  type VariantDraft,
+} from "@/components/admin/product-variants-editor";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { uploadUserImage } from "@/lib/supabase/storage";
 import { cn } from "@/lib/utils";
-import type { ListingType, Product } from "@/types/database";
+import type { ListingType, Product, ProductVariant } from "@/types/database";
 
 type CatalogCategory = "merch" | "sparepart" | "rental";
 
@@ -28,83 +33,11 @@ interface CatalogItem {
   statusLabel: string;
   image: string;
   variantId?: string;
+  variants: VariantDraft[];
   isLive?: boolean;
 }
 
-const DEMO_ITEMS: CatalogItem[] = [
-  {
-    id: "row-1",
-    title: "TW Carbon Pit Tee",
-    sku: "SKU: TW-MRC-001",
-    category: "merch",
-    priceAmount: 225000,
-    depositAmount: 0,
-    stock: 24,
-    unitLabel: "pcs",
-    statusLabel: "Ready",
-    image: "/images/admin-products/image_1.png",
-  },
-  {
-    id: "row-2",
-    title: "TW Squadron Heavy Hoodie",
-    sku: "SKU: TW-MRC-004",
-    category: "merch",
-    priceAmount: 420000,
-    depositAmount: 0,
-    stock: 14,
-    unitLabel: "pcs",
-    statusLabel: "Ready",
-    image: "/images/admin-products/image_2.png",
-  },
-  {
-    id: "row-3",
-    title: "Velox V3 2207 1950KV (Set of 4)",
-    sku: "SKU: TW-PRT-112",
-    category: "sparepart",
-    priceAmount: 890000,
-    depositAmount: 0,
-    stock: 8,
-    unitLabel: "set",
-    statusLabel: "Ready",
-    image: "/images/admin-products/image_3.png",
-  },
-  {
-    id: "row-4",
-    title: "TBS Crossfire Nano RX Pro",
-    sku: "SKU: TW-PRT-119",
-    category: "sparepart",
-    priceAmount: 580000,
-    depositAmount: 0,
-    stock: 2,
-    unitLabel: "pcs",
-    statusLabel: "Low Stock",
-    image: "/images/admin-products/image_4.png",
-  },
-  {
-    id: "row-5",
-    title: "Ground Station Streamer Pack",
-    sku: "UNIT: TW-RNT-01 • Basecamp Jaksel",
-    category: "rental",
-    priceAmount: 150000,
-    depositAmount: 200000,
-    stock: 4,
-    unitLabel: "unit",
-    statusLabel: "Available",
-    image: "/images/admin-products/image_5.png",
-  },
-  {
-    id: "row-6",
-    title: "4-Channel Analog DVR Race Pack",
-    sku: "UNIT: TW-RNT-03 • Surabaya",
-    category: "rental",
-    priceAmount: 180000,
-    depositAmount: 250000,
-    stock: 2,
-    unitLabel: "unit",
-    statusLabel: "Available",
-    image: "/images/admin-products/image_6.png",
-  },
-];
+const DEMO_ITEMS: CatalogItem[] = [];
 
 const DEFAULT_IMG: Record<CatalogCategory, string> = {
   merch: "/images/admin-products/image_1.png",
@@ -170,6 +103,8 @@ export default function AdminProductsPage() {
   const [priceInput, setPriceInput] = useState("");
   const [depositInput, setDepositInput] = useState("200000");
   const [stock, setStock] = useState(10);
+  const [variants, setVariants] = useState<VariantDraft[]>([]);
+  const [removedVariantIds, setRemovedVariantIds] = useState<string[]>([]);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -188,7 +123,7 @@ export default function AdminProductsPage() {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("products")
-      .select("*, product_variants(id, stock)")
+      .select("*, product_variants(id, sku, label, attributes, price_override, stock)")
       .order("created_at", { ascending: false });
 
     if (error || !data || data.length === 0) {
@@ -197,15 +132,35 @@ export default function AdminProductsPage() {
     }
 
     const mapped: CatalogItem[] = (
-      data as (Product & { product_variants?: { id: string; stock: number }[] })[]
+      data as (Product & { product_variants?: ProductVariant[] })[]
     ).map((p) => {
       const cat = LISTING_TYPE_TO_CAT[p.listing_type];
-      const firstVariant = p.product_variants?.[0];
-      const qty = firstVariant?.stock ?? 1;
+      const rawVariants = p.product_variants ?? [];
+      const firstVariant = rawVariants[0];
+      const variantDrafts: VariantDraft[] = rawVariants.map((v) => ({
+        id: v.id,
+        label: v.label || "Default",
+        color: String(v.attributes?.color || ""),
+        size: String(v.attributes?.size || ""),
+        priceOverride:
+          v.price_override !== null && v.price_override !== undefined
+            ? String(v.price_override)
+            : "",
+        stock: Number(v.stock ?? 0),
+      }));
+      const qty =
+        rawVariants.length > 0
+          ? rawVariants.reduce((sum, v) => sum + Number(v.stock ?? 0), 0)
+          : 1;
+      const nonDefaultCount = rawVariants.filter(
+        (v) => v.label && v.label.toLowerCase() !== "default"
+      ).length;
       return {
         id: p.id,
         title: p.name,
-        sku: p.sku || `SLUG: ${p.slug}`,
+        sku: `${p.sku || `SLUG: ${p.slug}`}${
+          nonDefaultCount > 0 ? ` • ${nonDefaultCount} varian` : ""
+        }`,
         category: cat,
         priceAmount: p.base_price,
         depositAmount: p.deposit_amount,
@@ -223,6 +178,7 @@ export default function AdminProductsPage() {
                   : "Ready",
         image: p.images?.[0] || DEFAULT_IMG[cat],
         variantId: firstVariant?.id,
+        variants: variantDrafts,
         isLive: true,
       };
     });
@@ -244,6 +200,8 @@ export default function AdminProductsPage() {
     setPriceInput("");
     setDepositInput("200000");
     setStock(10);
+    setVariants([]);
+    setRemovedVariantIds([]);
     setImageFile(null);
   };
 
@@ -259,6 +217,10 @@ export default function AdminProductsPage() {
     setPriceInput(String(item.priceAmount));
     setDepositInput(String(item.depositAmount || 200000));
     setStock(item.stock);
+    setVariants(
+      item.variants.filter((v) => v.label && v.label.toLowerCase() !== "default")
+    );
+    setRemovedVariantIds([]);
     setImageFile(null);
     nameInputRef.current?.focus();
   };
@@ -336,6 +298,7 @@ export default function AdminProductsPage() {
             statusLabel:
               stock <= 2 ? "Low Stock" : category === "rental" ? "Available" : "Ready",
             image: DEFAULT_IMG[category],
+            variants,
           },
           ...prev,
         ]);
@@ -378,17 +341,74 @@ export default function AdminProductsPage() {
           .eq("id", editingId);
         if (error) throw error;
 
-        if (existing.variantId) {
-          await supabase
-            .from("product_variants")
-            .update({ stock })
-            .eq("id", existing.variantId);
+        const validVariants = variants
+          .map((v) => ({
+            ...v,
+            label: buildVariantLabel(v.color, v.size, v.label),
+          }))
+          .filter((v) => v.label && v.label.toLowerCase() !== "default");
+
+        if (validVariants.length > 0) {
+          if (removedVariantIds.length > 0) {
+            await supabase
+              .from("product_variants")
+              .delete()
+              .in("id", removedVariantIds);
+          }
+
+          // Remove placeholder Default row if switching from single-stock to multi-variant
+          const defaultRow = existing.variants.find(
+            (v) => v.id && v.label.toLowerCase() === "default"
+          );
+          if (defaultRow?.id) {
+            await supabase
+              .from("product_variants")
+              .delete()
+              .eq("id", defaultRow.id);
+          }
+
+          for (const v of validVariants) {
+            const attributes: Record<string, string> = {};
+            if (v.color.trim()) attributes.color = v.color.trim();
+            if (v.size.trim()) attributes.size = v.size.trim();
+            const parsedOverride = parseRupiahInput(v.priceOverride);
+            const payload = {
+              label: v.label,
+              attributes,
+              price_override: parsedOverride > 0 ? parsedOverride : null,
+              stock: Math.max(0, Number(v.stock) || 0),
+            };
+            if (v.id) {
+              await supabase
+                .from("product_variants")
+                .update(payload)
+                .eq("id", v.id);
+            } else {
+              await supabase.from("product_variants").insert({
+                product_id: editingId,
+                ...payload,
+              });
+            }
+          }
         } else {
-          await supabase.from("product_variants").insert({
-            product_id: editingId,
-            label: "Default",
-            stock,
-          });
+          if (removedVariantIds.length > 0) {
+            await supabase
+              .from("product_variants")
+              .delete()
+              .in("id", removedVariantIds);
+          }
+          if (existing.variantId) {
+            await supabase
+              .from("product_variants")
+              .update({ stock })
+              .eq("id", existing.variantId);
+          } else {
+            await supabase.from("product_variants").insert({
+              product_id: editingId,
+              label: "Default",
+              stock,
+            });
+          }
         }
         showToast("Item Diperbarui (Live Sync)");
       } else {
@@ -413,11 +433,36 @@ export default function AdminProductsPage() {
           .single();
         if (error) throw error;
 
-        await supabase.from("product_variants").insert({
-          product_id: created.id,
-          label: "Default",
-          stock,
-        });
+        const validVariants = variants
+          .map((v) => ({
+            ...v,
+            label: buildVariantLabel(v.color, v.size, v.label),
+          }))
+          .filter((v) => v.label && v.label.toLowerCase() !== "default");
+
+        if (validVariants.length > 0) {
+          await supabase.from("product_variants").insert(
+            validVariants.map((v) => {
+              const attributes: Record<string, string> = {};
+              if (v.color.trim()) attributes.color = v.color.trim();
+              if (v.size.trim()) attributes.size = v.size.trim();
+              const parsedOverride = parseRupiahInput(v.priceOverride);
+              return {
+                product_id: created.id,
+                label: v.label,
+                attributes,
+                price_override: parsedOverride > 0 ? parsedOverride : null,
+                stock: Math.max(0, Number(v.stock) || 0),
+              };
+            })
+          );
+        } else {
+          await supabase.from("product_variants").insert({
+            product_id: created.id,
+            label: "Default",
+            stock,
+          });
+        }
         showToast("Item Ditambahkan (Live ke /shop)");
       }
 
@@ -658,6 +703,22 @@ export default function AdminProductsPage() {
                   Reset
                 </button>
               </div>
+
+              {category !== "rental" && (
+                <div className="md:col-span-6">
+                  <ProductVariantsEditor
+                    variants={variants}
+                    onChange={setVariants}
+                    onRemoveExisting={(id) =>
+                      setRemovedVariantIds((prev) =>
+                        prev.includes(id) ? prev : [...prev, id]
+                      )
+                    }
+                    defaultStock={stock}
+                    basePrice={parseRupiahInput(priceInput) || undefined}
+                  />
+                </div>
+              )}
 
               {isAdmin && (
                 <div className="md:col-span-6 flex flex-wrap items-center gap-3 pt-1">
