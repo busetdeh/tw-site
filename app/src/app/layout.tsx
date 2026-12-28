@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Barlow_Condensed, Inter } from "next/font/google";
 import { AuthProvider } from "@/components/auth/auth-context";
 import { CartProvider } from "@/components/layout/cart-context";
@@ -21,6 +22,7 @@ const inter = Inter({
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.throttlewarriors.com";
+const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_ID || "G-SYV19MZ1LS";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -68,6 +70,18 @@ export default function RootLayout({
       className={`dark ${barlowCondensed.variable} ${inter.variable}`}
     >
       <body className="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary min-h-screen flex flex-col">
+        <Script
+          src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+          strategy="afterInteractive"
+        />
+        <Script id="google-analytics" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', '${GA_MEASUREMENT_ID}');
+          `}
+        </Script>
         <AuthProvider>
           <CartProvider>
             {children}
