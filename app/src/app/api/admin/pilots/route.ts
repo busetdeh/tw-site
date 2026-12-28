@@ -58,9 +58,9 @@ function dbErrorMessage(
   fallback: string
 ): string {
   if (!error) return fallback;
-  if (error.code === "23505") return "Callsign sudah digunakan pilot lain.";
+  if (error.code === "23505") return "Callsign sudah digunakan pilot/store lain.";
   if (error.code === "42703") {
-    return "Kolom manajemen pilot belum ada. Jalankan migration 20261227_pilot_management.sql di Supabase terlebih dahulu.";
+    return "Kolom belum lengkap. Jalankan migration 20261227_pilot_management.sql dan 20261228_seller_store_type.sql di Supabase terlebih dahulu.";
   }
   return error.message || fallback;
 }
@@ -87,6 +87,9 @@ export async function POST(request: Request) {
     const bio = String(body.bio || "").trim();
     const avatarUrl = String(body.avatarUrl || "").trim();
     const role = body.role === "admin" ? "admin" : "member";
+    const sellerType = body.sellerType === "store" ? "store" : "pilot";
+    const storeName =
+      sellerType === "store" ? String(body.storeName || "").trim() || null : null;
     const isSellerVerified = Boolean(body.isSellerVerified);
 
     if (!email.includes("@") || password.length < 6) {
@@ -140,13 +143,15 @@ export async function POST(request: Request) {
       {
         id: created.user.id,
         callsign,
-        full_name: fullName || callsign,
+        full_name: fullName || storeName || callsign,
         city_name: city || null,
         specialty: specialty || null,
         whatsapp: whatsapp || null,
         bio: bio || null,
         avatar_url: avatarUrl || null,
         role,
+        seller_type: sellerType,
+        store_name: storeName,
         is_seller_verified: isSellerVerified,
       },
       { onConflict: "id" }
@@ -260,6 +265,18 @@ export async function PATCH(request: Request) {
 
       if ("isSellerVerified" in body) {
         updates.is_seller_verified = Boolean(body.isSellerVerified);
+      }
+
+      if ("sellerType" in body) {
+        const nextType = body.sellerType === "store" ? "store" : "pilot";
+        updates.seller_type = nextType;
+        if (nextType === "pilot" && !("storeName" in body)) {
+          updates.store_name = null;
+        }
+      }
+
+      if ("storeName" in body) {
+        updates.store_name = String(body.storeName || "").trim() || null;
       }
 
       if (Object.keys(updates).length === 0) {

@@ -62,20 +62,6 @@ function getShippingUrgency(ord: SellerOrderRow, nowMs: number) {
   };
 }
 
-const DEMO_SELLER_ORDERS: SellerOrderRow[] = [
-  {
-    id: "so-demo-1",
-    orderNumber: "ORD-2026-901",
-    buyerName: "@KestrelFPV",
-    buyerCity: "Jakarta Selatan",
-    courier: "JNE Reguler",
-    trackingNumber: "",
-    subtotal: 450000,
-    fulfillmentStatus: "to_process",
-    itemsSummary: "T-Motor F60 Pro V 1950KV (x1)",
-  },
-];
-
 interface SellerListingRow {
   id: string;
   title: string;
@@ -85,12 +71,6 @@ interface SellerListingRow {
   status: "Live" | "Pending Approval" | "Rejected";
   note?: string | null;
 }
-
-const DEMO_LISTINGS: SellerListingRow[] = [
-  { id: "1", title: "T-Motor F60 Pro V 1950KV", condition: "Used", price: 450000, stock: 2, status: "Live" },
-  { id: "2", title: 'ImpulseRC Apex 5" Top Plate', condition: "New", price: 320000, stock: 1, status: "Pending Approval" },
-  { id: "3", title: "TBS Crossfire Nano RX", condition: "Used", price: 390000, stock: 1, status: "Rejected", note: "Mohon lampirkan foto kondisi fisik & konektor." },
-];
 
 function computeFee(price: number, settings: PlatformSettings): number {
   if (settings.seller_fee_type === "percentage") {
@@ -119,7 +99,7 @@ export default function SellerHubPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<"listings" | "orders" | "payouts">("listings");
   const [modalOpen, setModalOpen] = useState(false);
-  const [listings, setListings] = useState<SellerListingRow[]>(DEMO_LISTINGS);
+  const [listings, setListings] = useState<SellerListingRow[]>([]);
   const [feeSettings, setFeeSettings] = useState<PlatformSettings>({
     id: "global",
     seller_fee_type: "percentage",
@@ -138,7 +118,7 @@ export default function SellerHubPage() {
   const [newImage, setNewImage] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [sellerOrders, setSellerOrders] = useState<SellerOrderRow[]>(DEMO_SELLER_ORDERS);
+  const [sellerOrders, setSellerOrders] = useState<SellerOrderRow[]>([]);
   const [trackingInputs, setTrackingInputs] = useState<Record<string, string>>({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
@@ -520,17 +500,27 @@ export default function SellerHubPage() {
               <strong className="text-primary">{feeLabel}</strong>
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setErrorMsg(null);
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Add New Listing
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {profile?.callsign && (
+              <Link
+                href={`/seller/${encodeURIComponent(profile.callsign)}`}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded border border-outline-strong hover:border-secondary bg-surface-container text-on-surface text-xs font-semibold uppercase tracking-wider transition-colors"
+              >
+                Lihat Katalog Saya
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Add New Listing
+            </button>
+          </div>
         </div>
 
         {/* Overdue Shipping Notification Banner (>12h) */}
@@ -804,18 +794,7 @@ export default function SellerHubPage() {
                               }
                               setErrorMsg(null);
                               if (!ord.isLive || !isSupabaseConfigured()) {
-                                setSellerOrders((prev) =>
-                                  prev.map((row) =>
-                                    row.id === ord.id
-                                      ? {
-                                          ...row,
-                                          trackingNumber: cleanedTracking,
-                                          fulfillmentStatus: "shipped",
-                                        }
-                                      : row
-                                  )
-                                );
-                                setOrderNotice(`Resi ${cleanedTracking} disimpan (Demo).`);
+                                setErrorMsg("Login dengan Supabase aktif untuk memperbarui resi.");
                                 return;
                               }
                               setBusyOrderId(ord.id);

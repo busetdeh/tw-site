@@ -28,51 +28,12 @@ interface PayoutRow {
   isLive?: boolean;
 }
 
-const DEMO_PAYOUTS: PayoutRow[] = [
-  {
-    id: "p1",
-    subOrderId: "demo-sub-1",
-    orderNumber: "TW-2026-DEMO1",
-    sellerCallsign: "@vortexfpv",
-    bankLabel: "BCA • 5420 •••• 8821",
-    grossAmount: 450000,
-    platformFee: 22500,
-    netAmount: 427500,
-    status: "pending",
-  },
-  {
-    id: "p2",
-    subOrderId: "demo-sub-2",
-    orderNumber: "TW-2026-DEMO2",
-    sellerCallsign: "@ryuspeed",
-    bankLabel: "Mandiri • 1240 •••• 4410",
-    grossAmount: 1315000,
-    platformFee: 65750,
-    netAmount: 1249250,
-    status: "pending",
-  },
-  {
-    id: "p3",
-    subOrderId: "demo-sub-3",
-    orderNumber: "TW-2026-DEMO3",
-    sellerCallsign: "@kestrelfpv",
-    bankLabel: "BCA • 8810 •••• 1002",
-    grossAmount: 650000,
-    platformFee: 32500,
-    netAmount: 617500,
-    status: "transferred",
-    paidAt: "2026-01-18T09:00:00Z",
-  },
-];
-
 export default function AdminPayoutsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
   const supabaseReady = isSupabaseConfigured();
 
-  const [rows, setRows] = useState<PayoutRow[]>(() =>
-    supabaseReady ? [] : DEMO_PAYOUTS
-  );
+  const [rows, setRows] = useState<PayoutRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | PayoutStatus>("all");
   const [usingLiveData, setUsingLiveData] = useState(false);
@@ -201,12 +162,7 @@ export default function AdminPayoutsPage() {
 
   const handleMarkTransferred = async (row: PayoutRow) => {
     if (!row.isLive || !isAdmin || !isSupabaseConfigured()) {
-      setRows((prev) =>
-        prev.map((r) =>
-          r.id === row.id ? { ...r, status: "transferred", paidAt: new Date().toISOString() } : r
-        )
-      );
-      showToast("Payout ditandai selesai (Demo)");
+      setErrorMsg("Login sebagai admin dengan Supabase aktif untuk memperbarui status payout.");
       return;
     }
 
@@ -238,7 +194,7 @@ export default function AdminPayoutsPage() {
 
   const handleUploadProof = async (row: PayoutRow, file: File) => {
     if (!row.isLive || !user || !isAdmin || !isSupabaseConfigured()) {
-      showToast("Bukti transfer disimpan (Demo)");
+      setErrorMsg("Login sebagai admin dengan Supabase aktif untuk mengunggah bukti transfer.");
       return;
     }
     setUploadingId(row.id);
@@ -296,7 +252,7 @@ export default function AdminPayoutsPage() {
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
                 <span className="px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted w-fit">
-                  {usingLiveData ? "Supabase Live" : supabaseReady ? "Admin Only" : "Demo Data"}
+                  {usingLiveData ? "Supabase Live" : supabaseReady ? "Admin Only" : "Offline"}
                 </span>
                 {isAdmin && supabaseReady && (
                   <button

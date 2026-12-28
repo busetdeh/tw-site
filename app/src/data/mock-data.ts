@@ -8,6 +8,8 @@ export interface MarketplaceItem {
   condition: "New" | "Used";
   sellerName: string;
   sellerCallsign?: string;
+  sellerType?: "pilot" | "store";
+  storeName?: string;
   originCity: string;
   price: number;
   depositAmount?: number;
@@ -27,6 +29,8 @@ export interface PilotRecord {
   fullName: string;
   city: string;
   specialty: "Freestyle" | "Racing" | "Cinelifter" | "Whoop";
+  sellerType?: "pilot" | "store";
+  storeName?: string;
   verified: boolean;
   avatar: string;
   bio: string;

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, BadgeCheck, MapPin } from "lucide-react";
+import { ArrowLeft, BadgeCheck, MapPin, Store } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
@@ -204,6 +204,15 @@ export default async function PilotProfilePage({
               {pilot.fullName} • {pilot.city} • {pilot.specialty}
             </p>
             <p className="text-sm text-on-surface-muted max-w-2xl leading-6">{pilot.bio}</p>
+            {(listings.length > 0 || pilot.sellerType === "store") && (
+              <Link
+                href={`/seller/${encodeURIComponent(pilot.slug)}`}
+                className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-outline-strong hover:border-secondary bg-surface text-xs font-semibold uppercase tracking-wider text-on-surface w-fit transition-colors"
+              >
+                <Store className="w-3.5 h-3.5" />
+                Lihat Katalog Marketplace ({listings.length})
+              </Link>
+            )}
           </div>
         </section>
 

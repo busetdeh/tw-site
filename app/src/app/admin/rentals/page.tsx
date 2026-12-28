@@ -30,45 +30,6 @@ interface RentalRow {
   isLive?: boolean;
 }
 
-const DEMO_RENTALS: RentalRow[] = [
-  {
-    id: "r1",
-    productId: "demo-r1",
-    gearName: "Ground Station Streamer Pack #1",
-    renterCallsign: "@ryuspeed",
-    startDate: "2026-01-24",
-    endDate: "2026-01-27",
-    totalDays: 4,
-    dailyRate: 150000,
-    depositAmount: 200000,
-    status: "reserved",
-  },
-  {
-    id: "r2",
-    productId: "demo-r2",
-    gearName: "HDZero Diversity Capture Kit",
-    renterCallsign: "@kestrelfpv",
-    startDate: "2026-01-19",
-    endDate: "2026-01-21",
-    totalDays: 3,
-    dailyRate: 180000,
-    depositAmount: 250000,
-    status: "picked_up",
-  },
-  {
-    id: "r3",
-    productId: "demo-r3",
-    gearName: "4-Channel Analog DVR Race Pack",
-    renterCallsign: "@vortexfpv",
-    startDate: "2026-01-10",
-    endDate: "2026-01-12",
-    totalDays: 3,
-    dailyRate: 180000,
-    depositAmount: 200000,
-    status: "deposit_refunded",
-  },
-];
-
 const STATUS_OPTIONS: { value: RentalStatus; label: string }[] = [
   { value: "reserved", label: "Reserved" },
   { value: "picked_up", label: "Picked Up" },
@@ -109,7 +70,7 @@ export default function AdminRentalsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
 
-  const [rows, setRows] = useState<RentalRow[]>(DEMO_RENTALS);
+  const [rows, setRows] = useState<RentalRow[]>([]);
   const [rentalProducts, setRentalProducts] = useState<RentalProductOption[]>([]);
   const [pilots, setPilots] = useState<PilotOption[]>([]);
   const [usingLiveData, setUsingLiveData] = useState(false);
@@ -223,10 +184,7 @@ export default function AdminRentalsPage() {
 
   const handleStatusChange = async (row: RentalRow, nextStatus: RentalStatus) => {
     if (!row.isLive || !isAdmin || !isSupabaseConfigured()) {
-      setRows((prev) =>
-        prev.map((r) => (r.id === row.id ? { ...r, status: nextStatus } : r))
-      );
-      showToast("Status rental diperbarui (Demo)");
+      setErrorMsg("Login sebagai admin dengan Supabase aktif untuk memperbarui status rental.");
       return;
     }
 
@@ -320,27 +278,7 @@ export default function AdminRentalsPage() {
     }
 
     if (!isAdmin || !isSupabaseConfigured()) {
-      const prod = calendarUnits.find((u) => u.id === formProductId);
-      const startMs = new Date(formStartDate).getTime();
-      const endMs = new Date(formEndDate).getTime();
-      const days = Math.max(1, Math.ceil((endMs - startMs) / 86_400_000));
-      setRows((prev) => [
-        {
-          id: `demo-${Date.now()}`,
-          productId: formProductId,
-          gearName: prod?.name || "Unit Rental",
-          renterCallsign: "@admin",
-          startDate: formStartDate,
-          endDate: formEndDate,
-          totalDays: days,
-          dailyRate: formDailyRate,
-          depositAmount: formDeposit,
-          status: formStatus,
-        },
-        ...prev,
-      ]);
-      setBookingModalOpen(false);
-      showToast("Booking ditambahkan (Demo)");
+      setModalError("Login sebagai admin dengan Supabase aktif untuk menambah booking.");
       return;
     }
 
@@ -401,7 +339,7 @@ export default function AdminRentalsPage() {
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline pb-6">
             <div className="flex flex-col gap-1">
               <span className="px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted w-fit">
-                {usingLiveData ? "Supabase Live" : "Demo Data"}
+                {usingLiveData ? "Supabase Live" : "Menunggu Data"}
               </span>
               <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
                 STREAMER RENTAL &amp; DEPOSIT

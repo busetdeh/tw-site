@@ -31,12 +31,6 @@ interface MemberActivityRow {
   status: string;
 }
 
-const DEMO_ACTIVITY: MemberActivityRow[] = [
-  { id: "TW-2026-0891", href: "/orders/status/TW-2026-0891", type: "order", item: "TW Carbon Pit Tee (L)", date: "18 Jan 2026", amount: 225000, status: "Shipped" },
-  { id: "ORD-2026-864", href: "/orders/status/TW-2026-0891", type: "order", item: "SpeedyBee F405 V4 Stack", date: "12 Jan 2026", amount: 1050000, status: "Completed" },
-  { id: "RNT-2026-041", href: "/rentals", type: "rental", item: "Ground Station Streamer Pack (3d)", date: "24–27 Jan 2026", amount: 650000, status: "Reserved" },
-];
-
 interface MemberEventRegistration {
   id: string;
   eventTitle: string;
@@ -47,19 +41,6 @@ interface MemberEventRegistration {
   amountPaid: number;
   checkedIn: boolean;
 }
-
-const DEMO_EVENT_REGISTRATIONS: MemberEventRegistration[] = [
-  {
-    id: "evt-reg-demo-1",
-    eventTitle: "TW Night Series Round 2",
-    eventDate: "14 Feb 2026",
-    location: "PIK 2 Indoor Warehouse, Jakarta",
-    qrCodeRef: "TW-EVT-8F21A9C0",
-    paymentStatus: "paid",
-    amountPaid: 150000,
-    checkedIn: false,
-  },
-];
 
 export default function MemberDashboardPage() {
   const router = useRouter();
@@ -226,9 +207,9 @@ export default function MemberDashboardPage() {
     });
   }, [user]);
 
-  const displayedEventRegs = user ? eventRegs : DEMO_EVENT_REGISTRATIONS;
+  const displayedEventRegs = eventRegs;
 
-  const sourceActivity = user ? activityRows : DEMO_ACTIVITY;
+  const sourceActivity = activityRows;
   const rows =
     filter === "all"
       ? sourceActivity
@@ -236,11 +217,11 @@ export default function MemberDashboardPage() {
 
   const displayCallsign = profile?.callsign
     ? `@${profile.callsign.toUpperCase()}`
-    : "@VORTEXFPV";
+    : "GUEST PILOT";
   const displayMeta = profile
     ? `${profile.full_name || user?.email || "Pilot"} • ${profile.city_name || "Belum atur kota"} • ${profile.specialty || "FPV Pilot"}`
-    : "Rama Pratama • Bandung • Freestyle Pilot";
-  const displayId = user ? `TW-${user.id.slice(0, 8).toUpperCase()}` : "TW-2026-042";
+    : "Silakan login untuk melihat aktivitas transaksi Anda";
+  const displayId = user ? `TW-${user.id.slice(0, 8).toUpperCase()}` : "—";
 
   const handleSignOut = async () => {
     await signOut();

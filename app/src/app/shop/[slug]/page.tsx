@@ -27,9 +27,27 @@ async function loadProductBySlug(slug: string): Promise<MarketplaceItem | null> 
         const p = data as Product & { product_variants?: ProductVariant[] };
         const { data: seller } = await supabase
           .from("public_pilots")
-          .select("callsign, city_name")
+          .select("callsign, city_name, seller_type, store_name")
           .eq("id", p.seller_id)
           .maybeSingle();
+
+        const sellerRow = seller as {
+          callsign: string;
+          city_name: string | null;
+          seller_type?: "pilot" | "store" | null;
+          store_name?: string | null;
+        } | null;
+
+        const sellerType: "pilot" | "store" =
+          sellerRow?.seller_type === "store" ? "store" : "pilot";
+        const displaySellerName =
+          p.listing_type === "official_merch"
+            ? "Official TW"
+            : sellerType === "store" && sellerRow?.store_name
+              ? sellerRow.store_name
+              : sellerRow?.callsign
+                ? `@${sellerRow.callsign}`
+                : "TW Member";
 
         const images = p.images?.length ? p.images : ["/images/shop/image_3.png"];
         const variants = (p.product_variants ?? [])
@@ -54,14 +72,11 @@ async function loadProductBySlug(slug: string): Promise<MarketplaceItem | null> 
           price: p.base_price,
           depositAmount: p.deposit_amount > 0 ? p.deposit_amount : undefined,
           stock: stock || 1,
-          sellerName:
-            p.listing_type === "official_merch"
-              ? "Official TW"
-              : seller?.callsign
-                ? `@${seller.callsign}`
-                : "TW Member",
-          sellerCallsign: seller?.callsign || undefined,
-          originCity: p.origin_city_name || seller?.city_name || "Indonesia",
+          sellerName: displaySellerName,
+          sellerCallsign: sellerRow?.callsign || undefined,
+          sellerType,
+          storeName: sellerRow?.store_name || undefined,
+          originCity: p.origin_city_name || sellerRow?.city_name || "Indonesia",
           weightGrams: p.weight_grams,
           image: images[0],
           gallery: images,

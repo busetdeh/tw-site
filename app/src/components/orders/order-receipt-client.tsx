@@ -92,45 +92,6 @@ interface LiveReceiptData {
   rentals: LiveRentalCard[];
 }
 
-const DEMO_ITEMS: LiveOrderItemCard[] = [
-  {
-    id: "item-1",
-    badge: "OFFICIAL TW",
-    badgeClass: "bg-secondary text-on-secondary",
-    meta: "Size L • Qty 1",
-    title: "TW Carbon Pit Tee",
-    sub: "Fulfilled from TW Basecamp • Tracking #TW-MERCH-902",
-    price: 225000,
-    status: "Packing",
-    image: "/images/orders/image_1.png",
-  },
-  {
-    id: "item-2",
-    badge: "MEMBER SPAREPART",
-    badgeClass: "bg-tertiary text-on-tertiary border border-outline-strong",
-    meta: "Qty 1 • Used",
-    title: "DJI O3 Air Unit (Like New)",
-    sub: "Seller: @RyuSpeed (Surabaya) • JNE YES Rp 24.000",
-    price: 2850000,
-    status: "Awaiting Pickup",
-    image: "/images/orders/image_2.png",
-  },
-];
-
-const DEMO_BOOKINGS: LiveRentalCard[] = [
-  {
-    id: "book-1",
-    badge: "RENTAL #RNT-409",
-    badgeClass: "bg-surface border border-primary text-on-surface",
-    date: "12–15 Jan 2026 (3 Days)",
-    title: "Ground Station Streamer Pack",
-    sub: "Rp 150.000/day • Refundable Deposit Rp 200.000 Held",
-    price: 450000,
-    status: "Slot Confirmed",
-    image: "/images/orders/image_3.png",
-  },
-];
-
 const METHOD_LABELS: Record<string, string> = {
   qris: "QRIS Instant",
   va: "Virtual Account",
@@ -186,7 +147,7 @@ export function OrderReceiptClient({
 
   useEffect(() => {
     const cleanRef = orderNumber.replace(/^#/, "");
-    if (!isSupabaseConfigured() || cleanRef === "TW-2026-0891") {
+    if (!isSupabaseConfigured()) {
       setLoading(false);
       return;
     }
@@ -359,17 +320,12 @@ export function OrderReceiptClient({
       }
     : PAYMENT_STATUS_LABEL[liveData?.paymentStatus ?? "paid"] ??
       PAYMENT_STATUS_LABEL.pending;
-  const items = liveData ? liveData.items : DEMO_ITEMS;
-  const bookings = liveData ? liveData.rentals : DEMO_BOOKINGS;
-  const subtotal = liveData
-    ? liveData.subtotal
-    : DEMO_ITEMS.reduce((s, i) => s + i.price, 0) +
-      DEMO_BOOKINGS.reduce((s, b) => s + b.price, 0);
-  const shippingTotal = liveData ? liveData.shippingTotal : 24000;
-  const depositTotal = liveData ? liveData.depositTotal : 200000;
-  const grandTotal = liveData
-    ? liveData.totalAmount
-    : subtotal + shippingTotal + depositTotal;
+  const items = liveData ? liveData.items : [];
+  const bookings = liveData ? liveData.rentals : [];
+  const subtotal = liveData ? liveData.subtotal : 0;
+  const shippingTotal = liveData ? liveData.shippingTotal : 0;
+  const depositTotal = liveData ? liveData.depositTotal : 0;
+  const grandTotal = liveData ? liveData.totalAmount : 0;
 
   const handleCopy = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -384,6 +340,39 @@ export function OrderReceiptClient({
       <div className="max-w-7xl w-full mx-auto px-4 lg:px-6 py-20 flex items-center justify-center gap-2 text-sm text-on-surface-muted">
         <Loader2 className="w-5 h-5 animate-spin text-primary" />
         Memuat detail invoice {displayRef}...
+      </div>
+    );
+  }
+
+  if (!liveData) {
+    return (
+      <div className="max-w-3xl w-full mx-auto px-4 lg:px-6 py-20 flex flex-col items-center text-center gap-4">
+        <div className="rounded-lg bg-surface-container border border-outline p-8 w-full flex flex-col items-center gap-3">
+          <span className="px-2.5 py-1 rounded-sm bg-surface border border-outline text-[11px] font-semibold uppercase tracking-wider text-on-surface-muted">
+            Invoice Tidak Ditemukan
+          </span>
+          <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface">
+            ORDER {displayRef}
+          </h1>
+          <p className="font-body text-body-md text-on-surface-muted max-w-md">
+            Data transaksi untuk nomor order ini tidak ditemukan di database atau Anda belum memiliki akses untuk melihatnya.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 mt-2">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md uppercase tracking-wider transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Kembali ke Dashboard</span>
+            </Link>
+            <Link
+              href="/shop"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-outline-strong hover:border-secondary bg-surface text-on-surface font-label text-label-md uppercase tracking-wider transition-colors"
+            >
+              <span>Ke Shop</span>
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -412,10 +401,10 @@ export function OrderReceiptClient({
                 {statusInfo.label}
               </span>
               <span className="px-2 py-0.5 rounded-sm bg-surface-container border border-outline text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
-                {isLive ? "Supabase Live" : "Demo Invoice"}
+                {isLive ? "Supabase Live" : "Menunggu Data"}
               </span>
               <span className="font-label text-label-md uppercase text-on-surface-muted tabular-nums">
-                {liveData ? `${liveData.createdAt} WIB` : "21 DEC 2026 • 14:22 WIB"}
+                {liveData ? `${liveData.createdAt} WIB` : "—"}
               </span>
             </div>
             <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg uppercase text-on-surface mt-1">

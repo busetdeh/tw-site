@@ -75,8 +75,11 @@ export default function PilotsDirectoryPage() {
           city_name: string | null;
           specialty: string | null;
           is_seller_verified: boolean;
+          seller_type?: "pilot" | "store" | null;
         }[]
-      ).map((p) => {
+      )
+        .filter((p) => p.seller_type !== "store")
+        .map((p) => {
         const rigInfo = rigsByPilot.get(p.id);
         return {
           slug: p.callsign,

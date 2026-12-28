@@ -41,31 +41,6 @@ interface RentalRow {
   isLive?: boolean;
 }
 
-const DEMO_QUEUE: QueueItem[] = [
-  { id: "m1", seller: "@VortexFPV", item: 'ImpulseRC Apex 5" Top Plate', condition: "New", price: 320000 },
-  { id: "m2", seller: "@KazeFPV", item: "Foxeer Reaper Extreme VTX", condition: "Used", price: 650000 },
-  { id: "m3", seller: "@Nebula7", item: "Tattu R-Line 6S 1300mAh (x2)", condition: "Used", price: 540000 },
-];
-
-const DEMO_RENTALS: RentalRow[] = [
-  {
-    id: "r1",
-    gear: "Ground Station Streamer Pack #1",
-    renter: "@RyuSpeed",
-    dates: "24–27 Jan",
-    deposit: 200000,
-    status: "reserved",
-  },
-  {
-    id: "r2",
-    gear: "HDZero Diversity Capture Kit",
-    renter: "@KestrelFPV",
-    dates: "19–21 Jan",
-    deposit: 200000,
-    status: "picked_up",
-  },
-];
-
 const RENTAL_STATUS_LABELS: { value: RentalStatus; label: string }[] = [
   { value: "reserved", label: "Reserved" },
   { value: "picked_up", label: "Picked Up" },
@@ -101,21 +76,6 @@ function buildDateBuckets(days: number): SalesChartPoint[] {
   return out;
 }
 
-function buildDemoSalesSeries(days: SalesRangeDays): SalesChartPoint[] {
-  const buckets = buildDateBuckets(days);
-  return buckets.map((b, idx) => {
-    const wave = (Math.sin(idx * 0.65) + 1) * 0.5;
-    const wave2 = (Math.cos(idx * 0.45 + 1.1) + 1) * 0.5;
-    const wave3 = (Math.sin(idx * 0.9 + 2.2) + 1) * 0.5;
-    return {
-      ...b,
-      merch: Math.round((200_000 + wave * 650_000) / 10_000) * 10_000,
-      rental: Math.round((150_000 + wave2 * 800_000) / 10_000) * 10_000,
-      seller: Math.round((100_000 + wave3 * 950_000) / 10_000) * 10_000,
-    };
-  });
-}
-
 function formatCompactRupiah(amount: number): string {
   if (amount >= 1_000_000) {
     return `Rp ${(amount / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
@@ -142,10 +102,10 @@ export default function AdminOperationsPage() {
   const isAdmin = profile?.role === "admin";
 
   const [tab, setTab] = useState<"moderation" | "rentals">("moderation");
-  const [queue, setQueue] = useState<QueueItem[]>(DEMO_QUEUE);
-  const [rentals, setRentals] = useState<RentalRow[]>(DEMO_RENTALS);
-  const [monthlyGmv, setMonthlyGmv] = useState<number>(18_400_000);
-  const [pendingPayouts, setPendingPayouts] = useState<number>(1_680_000);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [rentals, setRentals] = useState<RentalRow[]>([]);
+  const [monthlyGmv, setMonthlyGmv] = useState<number>(0);
+  const [pendingPayouts, setPendingPayouts] = useState<number>(0);
   const [decisions, setDecisions] = useState<Record<string, "Approved" | "Rejected">>({});
   const [feeType, setFeeType] = useState<FeeType>("percentage");
   const [feePercent, setFeePercent] = useState(5);
@@ -514,7 +474,7 @@ export default function AdminOperationsPage() {
     if (usingLiveData && rawSales90d) {
       return rawSales90d.slice(-salesRange);
     }
-    return buildDemoSalesSeries(salesRange);
+    return buildDateBuckets(salesRange);
   }, [usingLiveData, rawSales90d, salesRange]);
 
   return (
@@ -531,7 +491,7 @@ export default function AdminOperationsPage() {
                     usingLiveData ? "bg-green-500 animate-pulse" : "bg-primary"
                   )}
                 />
-                {usingLiveData ? "Supabase Live" : "Demo Data"}
+                {usingLiveData ? "Supabase Live" : "Menunggu Data"}
                 {lastSyncedAt && (
                   <span className="tabular-nums opacity-75">• {lastSyncedAt}</span>
                 )}

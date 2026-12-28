@@ -73,7 +73,7 @@ export function ProductDetailClient({ item }: { item: MarketplaceItem }) {
 
         {/* Seller Card */}
         <Link
-          href={item.sellerCallsign ? `/pilots/${item.sellerCallsign}` : "/pilots"}
+          href={item.sellerCallsign ? `/seller/${encodeURIComponent(item.sellerCallsign)}` : "/shop"}
           className="flex items-center justify-between gap-4 p-4 rounded-md bg-surface-container border border-outline hover:border-outline-strong transition-colors"
         >
           <div className="flex flex-col gap-0.5">
@@ -82,7 +82,10 @@ export function ProductDetailClient({ item }: { item: MarketplaceItem }) {
             </span>
             <span className="text-base font-semibold text-on-surface">{item.sellerName}</span>
             <span className="text-[13px] text-on-surface-muted">
-              {item.originCity} • Verified Squadron Seller
+              {item.originCity} •{" "}
+              {item.sellerType === "store"
+                ? "Verified Store Partner"
+                : "Verified Squadron Seller"}
             </span>
           </div>
           <ChevronRight className="w-5 h-5 text-on-surface-muted" />

@@ -11,6 +11,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Store,
   Trash2,
   X,
 } from "lucide-react";
@@ -21,10 +22,11 @@ import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
-import type { UserRole } from "@/types/database";
+import type { SellerType, UserRole } from "@/types/database";
 
 type PilotStatus = "active" | "banned" | "deleted";
 type StatusFilter = "all" | PilotStatus;
+type TypeFilter = "all" | SellerType;
 
 interface PilotRow {
   id: string;
@@ -34,6 +36,8 @@ interface PilotRow {
   specialty: string;
   whatsapp: string;
   role: UserRole;
+  sellerType: SellerType;
+  storeName: string;
   isSellerVerified: boolean;
   bio: string;
   avatarUrl: string;
@@ -53,6 +57,8 @@ interface PilotDbRow {
   specialty: string | null;
   whatsapp: string | null;
   role: UserRole;
+  seller_type?: SellerType | null;
+  store_name?: string | null;
   is_seller_verified: boolean;
   bio: string | null;
   avatar_url: string | null;
@@ -74,6 +80,8 @@ interface PilotForm {
   bio: string;
   avatarUrl: string;
   role: UserRole;
+  sellerType: SellerType;
+  storeName: string;
   isSellerVerified: boolean;
 }
 
@@ -88,11 +96,13 @@ const EMPTY_FORM: PilotForm = {
   bio: "",
   avatarUrl: "",
   role: "member",
+  sellerType: "pilot",
+  storeName: "",
   isSellerVerified: false,
 };
 
 const PILOT_COLUMNS =
-  "id, callsign, full_name, city_name, specialty, whatsapp, role, is_seller_verified, bio, avatar_url, created_at, is_banned, banned_at, ban_reason, deleted_at";
+  "id, callsign, full_name, city_name, specialty, whatsapp, role, seller_type, store_name, is_seller_verified, bio, avatar_url, created_at, is_banned, banned_at, ban_reason, deleted_at";
 
 const DEMO_PILOTS: PilotRow[] = [
   {
@@ -103,6 +113,8 @@ const DEMO_PILOTS: PilotRow[] = [
     specialty: "Freestyle",
     whatsapp: "081234567890",
     role: "admin",
+    sellerType: "pilot",
+    storeName: "",
     isSellerVerified: true,
     bio: "FPV freestyle pilot yang suka bando jam dan build ringan.",
     avatarUrl: "",
@@ -121,6 +133,8 @@ const DEMO_PILOTS: PilotRow[] = [
     specialty: "Racing",
     whatsapp: "081298765432",
     role: "member",
+    sellerType: "pilot",
+    storeName: "",
     isSellerVerified: true,
     bio: "Race pilot dengan fokus setup 5-inch kelas 6S.",
     avatarUrl: "",
@@ -139,6 +153,8 @@ const DEMO_PILOTS: PilotRow[] = [
     specialty: "Cinelifter",
     whatsapp: "",
     role: "member",
+    sellerType: "pilot",
+    storeName: "",
     isSellerVerified: false,
     bio: "Cinelifter dan dokumentasi event FPV.",
     avatarUrl: "",
@@ -172,6 +188,8 @@ function mapPilot(row: PilotDbRow): PilotRow {
     specialty: row.specialty || "",
     whatsapp: row.whatsapp || "",
     role: row.role,
+    sellerType: row.seller_type === "store" ? "store" : "pilot",
+    storeName: row.store_name || "",
     isSellerVerified: Boolean(row.is_seller_verified),
     bio: row.bio || "",
     avatarUrl: row.avatar_url || "",
@@ -230,6 +248,7 @@ export default function AdminPilotsPage() {
   const [loadingPilots, setLoadingPilots] = useState(true);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -303,15 +322,17 @@ export default function AdminPilotsPage() {
     const q = query.trim().toLowerCase();
     return pilots.filter((p) => {
       if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (typeFilter !== "all" && p.sellerType !== typeFilter) return false;
       if (!q) return true;
       return (
         p.callsign.toLowerCase().includes(q) ||
         p.fullName.toLowerCase().includes(q) ||
+        p.storeName.toLowerCase().includes(q) ||
         p.city.toLowerCase().includes(q) ||
         p.specialty.toLowerCase().includes(q)
       );
     });
-  }, [pilots, query, statusFilter]);
+  }, [pilots, query, statusFilter, typeFilter]);
 
   const detailPilot = detailId ? pilots.find((p) => p.id === detailId) ?? null : null;
 
@@ -334,6 +355,8 @@ export default function AdminPilotsPage() {
       bio: p.bio,
       avatarUrl: p.avatarUrl,
       role: p.role,
+      sellerType: p.sellerType,
+      storeName: p.storeName,
       isSellerVerified: p.isSellerVerified,
     });
     callsignRef.current?.focus();
@@ -380,6 +403,8 @@ export default function AdminPilotsPage() {
       bio: form.bio.trim(),
       avatarUrl: form.avatarUrl.trim(),
       role: form.role,
+      sellerType: form.sellerType,
+      storeName: form.sellerType === "store" ? form.storeName.trim() : "",
       isSellerVerified: form.isSellerVerified,
     };
 
@@ -398,6 +423,8 @@ export default function AdminPilotsPage() {
                   bio: payload.bio,
                   avatarUrl: payload.avatarUrl,
                   role: payload.role,
+                  sellerType: payload.sellerType,
+                  storeName: payload.storeName,
                   isSellerVerified: payload.isSellerVerified,
                 }
               : p
@@ -414,6 +441,8 @@ export default function AdminPilotsPage() {
             specialty: payload.specialty,
             whatsapp: payload.whatsapp,
             role: payload.role,
+            sellerType: payload.sellerType,
+            storeName: payload.storeName,
             isSellerVerified: payload.isSellerVerified,
             bio: payload.bio,
             avatarUrl: payload.avatarUrl,
@@ -718,8 +747,42 @@ export default function AdminPilotsPage() {
 
           <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
             <div className="md:col-span-2 flex flex-col gap-1">
+              <label htmlFor="p-type" className={LABEL_CLASS}>
+                Tipe Akun / Seller
+              </label>
+              <select
+                id="p-type"
+                value={form.sellerType}
+                onChange={(e) =>
+                  updateForm({ sellerType: e.target.value as SellerType })
+                }
+                className={INPUT_CLASS}
+              >
+                <option value="pilot">Pilot (Member)</option>
+                <option value="store">Store (Toko Mitra)</option>
+              </select>
+            </div>
+
+            {form.sellerType === "store" && (
+              <div className="md:col-span-4 flex flex-col gap-1">
+                <label htmlFor="p-store-name" className={LABEL_CLASS}>
+                  Nama Toko
+                </label>
+                <input
+                  id="p-store-name"
+                  type="text"
+                  required
+                  value={form.storeName}
+                  onChange={(e) => updateForm({ storeName: e.target.value })}
+                  placeholder="cth: Garuda FPV Shop"
+                  className={INPUT_CLASS}
+                />
+              </div>
+            )}
+
+            <div className="md:col-span-2 flex flex-col gap-1">
               <label htmlFor="p-callsign" className={LABEL_CLASS}>
-                Callsign
+                {form.sellerType === "store" ? "Handle / Username Toko" : "Callsign"}
               </label>
               <input
                 ref={callsignRef}
@@ -922,6 +985,27 @@ export default function AdminPilotsPage() {
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
+                ["all", "Semua Tipe"],
+                ["pilot", "Pilot"],
+                ["store", "Store"],
+              ] as [TypeFilter, string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTypeFilter(key)}
+                className={cn(
+                  "px-3 py-1.5 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
+                  typeFilter === key
+                    ? "bg-secondary text-on-secondary"
+                    : "bg-surface-container border border-outline text-on-surface-muted hover:text-on-surface"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+            {(
+              [
                 ["all", "Semua"],
                 ["active", "Aktif"],
                 ["banned", "Banned"],
@@ -985,14 +1069,22 @@ export default function AdminPilotsPage() {
                   return (
                     <tr key={p.id} className="hover:bg-surface-container-high/50">
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-title text-title-md text-on-surface">
-                            @{p.callsign.toUpperCase()}
+                            {p.sellerType === "store" && p.storeName
+                              ? p.storeName
+                              : `@${p.callsign.toUpperCase()}`}
                           </span>
+                          {p.sellerType === "store" && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-secondary/20 border border-secondary/50 text-[10px] font-semibold uppercase tracking-wider text-on-surface">
+                              <Store className="w-3 h-3" />
+                              Store
+                            </span>
+                          )}
                           {p.isSellerVerified && <BadgeCheck className="w-4 h-4 text-primary" />}
                         </div>
                         <p className="text-xs text-on-surface-muted">
-                          {p.fullName}
+                          @{p.callsign} • {p.fullName}
                           {p.whatsapp ? ` • ${p.whatsapp}` : ""}
                         </p>
                       </td>
@@ -1048,6 +1140,15 @@ export default function AdminPilotsPage() {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <Link
+                            href={`/seller/${encodeURIComponent(p.callsign)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong hover:border-secondary text-on-surface font-label text-label-sm uppercase transition-colors"
+                          >
+                            <Store className="w-3.5 h-3.5" />
+                            Katalog
+                          </Link>
                           <button
                             type="button"
                             onClick={() => setDetailId(p.id)}

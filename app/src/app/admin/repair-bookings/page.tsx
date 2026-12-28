@@ -24,19 +24,6 @@ interface BookingRow {
   isLive?: boolean;
 }
 
-const DEMO_BOOKINGS: BookingRow[] = [
-  {
-    id: "rep-demo-1",
-    bookingCode: "REP-2026-118",
-    pilotLabel: "@VortexFPV",
-    serviceType: "PID Tuning & Blackbox",
-    issueNotes: "Propwash berat di throttle 40–60% frame Apex 5 inch.",
-    scheduledAt: "2026-12-26T13:00:00.000Z",
-    estimatedFee: 150000,
-    status: "booked",
-  },
-];
-
 const STATUS_OPTIONS: { value: RepairBooking["status"]; label: string }[] = [
   { value: "booked", label: "Booked" },
   { value: "in_progress", label: "In Progress" },
@@ -48,7 +35,7 @@ export default function AdminRepairBookingsPage() {
   const { profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
 
-  const [rows, setRows] = useState<BookingRow[]>(DEMO_BOOKINGS);
+  const [rows, setRows] = useState<BookingRow[]>([]);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -116,12 +103,7 @@ export default function AdminRepairBookingsPage() {
     nextStatus: RepairBooking["status"]
   ) => {
     if (!row.isLive || !isAdmin || !isSupabaseConfigured()) {
-      setRows((prev) =>
-        prev.map((item) =>
-          item.id === row.id ? { ...item, status: nextStatus } : item
-        )
-      );
-      showToast("Status booking diperbarui (Demo)");
+      setErrorMsg("Login sebagai admin dengan Supabase aktif untuk memperbarui status booking.");
       return;
     }
 
@@ -181,7 +163,7 @@ export default function AdminRepairBookingsPage() {
                     usingLiveData ? "bg-green-500 animate-pulse" : "bg-primary"
                   )}
                 />
-                {usingLiveData ? "Supabase Live" : "Demo Data"}
+                {usingLiveData ? "Supabase Live" : "Menunggu Data"}
               </span>
               {isSupabaseConfigured() && isAdmin && (
                 <button

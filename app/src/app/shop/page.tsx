@@ -128,12 +128,20 @@ export default function ShopPage() {
       const sellerIds = Array.from(
         new Set((products as Product[]).map((p) => p.seller_id).filter(Boolean))
       );
-      const sellerMap = new Map<string, { callsign: string; city_name: string | null }>();
+      const sellerMap = new Map<
+        string,
+        {
+          callsign: string;
+          city_name: string | null;
+          seller_type?: "pilot" | "store" | null;
+          store_name?: string | null;
+        }
+      >();
 
       if (sellerIds.length > 0) {
         const { data: pilots } = await supabase
           .from("public_pilots")
-          .select("id, callsign, city_name")
+          .select("id, callsign, city_name, seller_type, store_name")
           .in("id", sellerIds);
 
         if (pilots) {
@@ -141,8 +149,15 @@ export default function ShopPage() {
             id: string;
             callsign: string;
             city_name: string | null;
+            seller_type?: "pilot" | "store" | null;
+            store_name?: string | null;
           }[]) {
-            sellerMap.set(p.id, { callsign: p.callsign, city_name: p.city_name });
+            sellerMap.set(p.id, {
+              callsign: p.callsign,
+              city_name: p.city_name,
+              seller_type: p.seller_type,
+              store_name: p.store_name,
+            });
           }
         }
       }
@@ -151,6 +166,7 @@ export default function ShopPage() {
         const seller = sellerMap.get(p.seller_id);
         const isOfficial =
           p.listing_type === "official_merch" || p.listing_type === "rental";
+        const isStore = seller?.seller_type === "store";
         return {
           slug: p.slug,
           title: p.name,
@@ -158,9 +174,11 @@ export default function ShopPage() {
           condition: p.condition === "used" ? "Used" : "New",
           sellerName: isOfficial
             ? "Official TW"
-            : seller
-              ? `@${seller.callsign}`
-              : "TW Member",
+            : isStore && seller?.store_name
+              ? seller.store_name
+              : seller
+                ? `@${seller.callsign}`
+                : "TW Member",
           sellerType: isOfficial ? "official" : "member",
           originCity: p.origin_city_name || seller?.city_name || "Indonesia",
           price: p.base_price,

@@ -1,4 +1,5 @@
 export type UserRole = "member" | "admin";
+export type SellerType = "pilot" | "store";
 export type ListingType = "official_merch" | "sparepart" | "rental";
 export type ItemCondition = "new" | "used";
 export type ModerationStatus = "pending_review" | "approved" | "rejected";
@@ -48,6 +49,8 @@ export interface Profile {
   postal_code: string | null;
   specialty: string | null;
   role: UserRole;
+  seller_type?: SellerType;
+  store_name?: string | null;
   is_seller_verified: boolean;
   payout_bank_info: PayoutBankAccount[];
   bio: string | null;
