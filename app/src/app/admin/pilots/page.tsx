@@ -19,6 +19,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
@@ -238,6 +239,7 @@ const INPUT_CLASS =
   "w-full rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface text-sm px-3 py-2";
 const LABEL_CLASS =
   "font-label text-label-sm uppercase text-on-surface-muted";
+const PILOTS_PER_PAGE = 15;
 
 export default function AdminPilotsPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -249,6 +251,7 @@ export default function AdminPilotsPage() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -333,6 +336,17 @@ export default function AdminPilotsPage() {
       );
     });
   }, [pilots, query, statusFilter, typeFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PILOTS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedPilots = useMemo(
+    () =>
+      filtered.slice(
+        (safePage - 1) * PILOTS_PER_PAGE,
+        safePage * PILOTS_PER_PAGE
+      ),
+    [filtered, safePage]
+  );
 
   const detailPilot = detailId ? pilots.find((p) => p.id === detailId) ?? null : null;
 
@@ -976,7 +990,10 @@ export default function AdminPilotsPage() {
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder="Cari callsign, nama, kota..."
               className="w-full rounded bg-surface-container border border-outline text-sm text-on-surface placeholder:text-on-surface-muted pl-9 pr-3 py-2 focus:border-secondary focus:ring-0"
             />
@@ -993,7 +1010,10 @@ export default function AdminPilotsPage() {
               <button
                 key={key}
                 type="button"
-                onClick={() => setTypeFilter(key)}
+                onClick={() => {
+                  setTypeFilter(key);
+                  setCurrentPage(1);
+                }}
                 className={cn(
                   "px-3 py-1.5 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
                   typeFilter === key
@@ -1015,7 +1035,10 @@ export default function AdminPilotsPage() {
               <button
                 key={key}
                 type="button"
-                onClick={() => setStatusFilter(key)}
+                onClick={() => {
+                  setStatusFilter(key);
+                  setCurrentPage(1);
+                }}
                 className={cn(
                   "px-3 py-1.5 rounded text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
                   statusFilter === key
@@ -1063,7 +1086,7 @@ export default function AdminPilotsPage() {
                 </tr>
               )}
               {!(loadingPilots && isAdmin) &&
-                filtered.map((p) => {
+                paginatedPilots.map((p) => {
                   const isSelf = user?.id === p.id;
                   const busy = busyId === p.id;
                   return (
@@ -1219,6 +1242,14 @@ export default function AdminPilotsPage() {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={safePage}
+          totalItems={filtered.length}
+          pageSize={PILOTS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
       </AdminShell>
 
       <Footer />
