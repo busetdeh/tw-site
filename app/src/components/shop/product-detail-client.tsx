@@ -74,13 +74,11 @@ export function ProductDetailClient({ item }: { item: MarketplaceItem }) {
         {/* Seller Card */}
         <Link
           href={
-            item.listingType === "official_merch"
-              ? "/shop"
-              : item.listingType === "rental"
-                ? "/rentals"
-                : item.sellerCallsign
-                  ? `/seller/${encodeURIComponent(item.sellerCallsign)}`
-                  : "/shop"
+            item.listingType === "official_merch" || item.listingType === "rental"
+              ? "/seller/official-tw"
+              : item.sellerCallsign
+                ? `/seller/${encodeURIComponent(item.sellerCallsign)}`
+                : "/shop"
           }
           className="flex items-center justify-between gap-4 p-4 rounded-md bg-surface-container border border-outline hover:border-outline-strong transition-colors"
         >

@@ -32,6 +32,53 @@ async function loadSellerCatalog(handle: string): Promise<SellerProfileData | nu
   if (!isSupabaseConfigured()) return null;
 
   const supabase = await createClient();
+
+  if (handle.toLowerCase() === "official-tw") {
+    const { data: prodsData } = await supabase
+      .from("products")
+      .select("*, product_variants(stock)")
+      .in("listing_type", ["official_merch", "rental"])
+      .eq("moderation_status", "approved")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false });
+
+    const items: SellerCatalogProduct[] = (
+      (prodsData ?? []) as (Product & { product_variants?: { stock: number }[] })[]
+    ).map((item) => {
+      const stock = (item.product_variants ?? []).reduce(
+        (sum, v) => sum + (v.stock ?? 0),
+        0
+      );
+      return {
+        id: item.id,
+        slug: item.slug,
+        title: item.name,
+        listingType: item.listing_type,
+        condition: item.condition === "used" ? "Used" : "New",
+        price: item.base_price,
+        depositAmount: item.deposit_amount > 0 ? item.deposit_amount : undefined,
+        stock: stock || 1,
+        originCity: item.origin_city_name || "Jakarta Selatan",
+        image: item.images?.[0] || "/images/shop/image_3.png",
+        createdAt: item.created_at,
+      };
+    });
+
+    return {
+      id: "official-tw",
+      callsign: "official-tw",
+      displayName: "Official TW Store",
+      fullName: "Throttle Warriors",
+      sellerType: "store",
+      avatarUrl: "/images/logo-throttle-warriors.jpg",
+      city: "Jakarta Selatan",
+      specialty: "Official Merch & Gear Rental",
+      bio: "Etalase resmi Throttle Warriors untuk official merchandise dan penyewaan perlengkapan livestreaming FPV.",
+      verified: true,
+      items,
+    };
+  }
+
   const { data: p } = await supabase
     .from("public_pilots")
     .select("*")
