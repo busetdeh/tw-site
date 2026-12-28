@@ -1,4 +1,10 @@
-export type CommunityLinkCategory = "marketplace" | "news" | "event";
+export type CommunityLinkCategory =
+  | "marketplace"
+  | "news"
+  | "event"
+  | "youtube"
+  | "facebook"
+  | "instagram";
 
 export interface ParsedTwLink {
   href: string;
@@ -6,6 +12,7 @@ export interface ParsedTwLink {
   label: string;
   sublabel: string;
   slug?: string;
+  isExternal?: boolean;
 }
 
 const KNOWN_TW_HOSTS = new Set([
@@ -14,6 +21,29 @@ const KNOWN_TW_HOSTS = new Set([
   "throttlewarriors.com",
   "www.throttlewarriors.com",
   "tw-site.vercel.app",
+]);
+
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtu.be",
+  "music.youtube.com",
+]);
+
+const FACEBOOK_HOSTS = new Set([
+  "facebook.com",
+  "www.facebook.com",
+  "m.facebook.com",
+  "fb.watch",
+  "fb.com",
+  "www.fb.com",
+]);
+
+const INSTAGRAM_HOSTS = new Set([
+  "instagram.com",
+  "www.instagram.com",
+  "instagr.am",
 ]);
 
 function getAllowedHosts(): Set<string> {
@@ -140,14 +170,72 @@ function classifyTwPath(pathname: string, search = ""): ParsedTwLink | null {
 }
 
 export const TW_LINK_ERROR_MSG =
-  "Hanya link dari halaman website Throttle Warriors (Marketplace, News, atau Event) yang diizinkan.";
+  "Hanya link dari website Throttle Warriors (Marketplace, News, Event) serta YouTube, Facebook, dan Instagram yang diizinkan.";
+
+function classifySocialUrl(url: URL): ParsedTwLink | null {
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const normalizedHref = url.toString();
+
+  if (YOUTUBE_HOSTS.has(host)) {
+    const isShort = path.startsWith("/shorts/");
+    const isChannel = path.startsWith("/@") || path.startsWith("/channel/") || path.startsWith("/c/");
+    const label = isShort
+      ? "YouTube Shorts"
+      : isChannel
+        ? `YouTube ${path.replace(/^\//, "")}`
+        : host === "youtu.be" || url.searchParams.has("v")
+          ? "Video YouTube"
+          : "YouTube";
+    return {
+      href: normalizedHref,
+      category: "youtube",
+      label,
+      sublabel: "Tonton di YouTube",
+      isExternal: true,
+    };
+  }
+
+  if (FACEBOOK_HOSTS.has(host)) {
+    const isVideo = host === "fb.watch" || path.includes("/videos") || path.includes("/reel");
+    return {
+      href: normalizedHref,
+      category: "facebook",
+      label: isVideo ? "Video Facebook" : "Postingan Facebook",
+      sublabel: "Buka di Facebook",
+      isExternal: true,
+    };
+  }
+
+  if (INSTAGRAM_HOSTS.has(host)) {
+    const isReel = path.startsWith("/reel/") || path.startsWith("/reels/");
+    const isPost = path.startsWith("/p/");
+    const handleMatch = path.match(/^\/([a-zA-Z0-9._-]+)$/);
+    const label = isReel
+      ? "Instagram Reel"
+      : isPost
+        ? "Postingan Instagram"
+        : handleMatch
+          ? `Instagram @${handleMatch[1]}`
+          : "Instagram";
+    return {
+      href: normalizedHref,
+      category: "instagram",
+      label,
+      sublabel: "Buka di Instagram",
+      isExternal: true,
+    };
+  }
+
+  return null;
+}
 
 export function normalizeTwLink(
   rawInput: string
 ): { ok: true; link: ParsedTwLink } | { ok: false; error: string } {
   const raw = rawInput.trim().replace(/[),.;!?]+$/, "");
   if (!raw) {
-    return { ok: false, error: "Masukkan link halaman TW terlebih dahulu." };
+    return { ok: false, error: "Masukkan link terlebih dahulu." };
   }
 
   if (raw.startsWith("/")) {
@@ -159,18 +247,25 @@ export function normalizeTwLink(
     return { ok: true, link: parsed };
   }
 
-  if (/^https?:\/\//i.test(raw)) {
+  const candidate = /^www\./i.test(raw) ? `https://${raw}` : raw;
+  if (/^https?:\/\//i.test(candidate)) {
     try {
-      const url = new URL(raw);
+      const url = new URL(candidate);
       const allowed = getAllowedHosts();
-      if (!allowed.has(url.hostname.toLowerCase())) {
-        return { ok: false, error: TW_LINK_ERROR_MSG };
+      if (allowed.has(url.hostname.toLowerCase())) {
+        const parsed = classifyTwPath(url.pathname, url.search);
+        if (!parsed) {
+          return { ok: false, error: TW_LINK_ERROR_MSG };
+        }
+        return { ok: true, link: parsed };
       }
-      const parsed = classifyTwPath(url.pathname, url.search);
-      if (!parsed) {
-        return { ok: false, error: TW_LINK_ERROR_MSG };
+
+      const social = classifySocialUrl(url);
+      if (social) {
+        return { ok: true, link: social };
       }
-      return { ok: true, link: parsed };
+
+      return { ok: false, error: TW_LINK_ERROR_MSG };
     } catch {
       return { ok: false, error: TW_LINK_ERROR_MSG };
     }

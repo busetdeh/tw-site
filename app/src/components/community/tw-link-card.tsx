@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, Newspaper, ShoppingBag, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  Globe,
+  Newspaper,
+  Play,
+  ShoppingBag,
+  X,
+} from "lucide-react";
 import type { CommunityLinkCategory, ParsedTwLink } from "@/lib/community-links";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +35,21 @@ const CATEGORY_META: Record<
     badge: "EVENT",
     icon: CalendarDays,
     badgeClass: "bg-emerald-500/15 border-emerald-500/40 text-emerald-400",
+  },
+  youtube: {
+    badge: "YOUTUBE",
+    icon: Play,
+    badgeClass: "bg-red-500/15 border-red-500/40 text-red-400",
+  },
+  facebook: {
+    badge: "FACEBOOK",
+    icon: Globe,
+    badgeClass: "bg-blue-500/15 border-blue-500/40 text-blue-400",
+  },
+  instagram: {
+    badge: "INSTAGRAM",
+    icon: Globe,
+    badgeClass: "bg-pink-500/15 border-pink-500/40 text-pink-400",
   },
 };
 
@@ -99,6 +122,19 @@ export function TwLinkCard({
   );
 
   if (onRemove) return content;
+
+  if (link.isExternal || /^https?:\/\//i.test(link.href)) {
+    return (
+      <a
+        href={link.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block"
+      >
+        {content}
+      </a>
+    );
+  }
 
   return (
     <Link href={link.href} className="block">

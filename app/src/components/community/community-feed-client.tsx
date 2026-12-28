@@ -45,7 +45,6 @@ import {
   findDisallowedUrlsInText,
   normalizeTwLink,
   TW_LINK_ERROR_MSG,
-  type CommunityLinkCategory,
   type ParsedTwLink,
 } from "@/lib/community-links";
 import { TwLinkCard } from "@/components/community/tw-link-card";
@@ -105,7 +104,7 @@ export function CommunityFeedClient() {
 
   // TW-only Link attachment state
   const [linkPanelOpen, setLinkPanelOpen] = useState(false);
-  const [linkTab, setLinkTab] = useState<"paste" | CommunityLinkCategory>("paste");
+  const [linkTab, setLinkTab] = useState<"paste" | "marketplace" | "news" | "event">("paste");
   const [linkInput, setLinkInput] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [attachedLink, setAttachedLink] = useState<ParsedTwLink | null>(null);
@@ -1515,7 +1514,7 @@ export function CommunityFeedClient() {
                               handleApplyPastedLink();
                             }
                           }}
-                          placeholder="Tempel link TW: /shop/..., /rentals/..., /seller/..., /news/..., atau /events..."
+                          placeholder="Tempel link TW (/shop, /news, /events) atau YouTube, Facebook, Instagram..."
                           className="flex-1 rounded bg-surface-container border border-outline focus:border-secondary focus:ring-0 text-xs text-on-surface px-3 py-2"
                         />
                         <button
@@ -1527,7 +1526,7 @@ export function CommunityFeedClient() {
                         </button>
                       </div>
                       <p className="text-[11px] text-on-surface-muted">
-                        Wajib dari halaman website Throttle Warriors (Marketplace, News, atau Event). Link eksternal akan ditolak.
+                        Diizinkan: halaman Throttle Warriors (Marketplace, News, Event) serta YouTube, Facebook, dan Instagram. Link eksternal lain akan ditolak.
                       </p>
                       {linkError && (
                         <p className="text-xs text-primary">{linkError}</p>
