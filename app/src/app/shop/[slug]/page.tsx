@@ -38,16 +38,20 @@ async function loadProductBySlug(slug: string): Promise<MarketplaceItem | null> 
           store_name?: string | null;
         } | null;
 
-        const sellerType: "pilot" | "store" =
-          sellerRow?.seller_type === "store" ? "store" : "pilot";
-        const displaySellerName =
-          p.listing_type === "official_merch"
-            ? "Official TW"
-            : sellerType === "store" && sellerRow?.store_name
-              ? sellerRow.store_name
-              : sellerRow?.callsign
-                ? `@${sellerRow.callsign}`
-                : "TW Member";
+        const isOfficial =
+          p.listing_type === "official_merch" || p.listing_type === "rental";
+        const sellerType: "pilot" | "store" = isOfficial
+          ? "store"
+          : sellerRow?.seller_type === "store"
+            ? "store"
+            : "pilot";
+        const displaySellerName = isOfficial
+          ? "Official TW"
+          : sellerType === "store" && sellerRow?.store_name
+            ? sellerRow.store_name
+            : sellerRow?.callsign
+              ? `@${sellerRow.callsign}`
+              : "TW Member";
 
         const images = p.images?.length ? p.images : ["/images/shop/image_3.png"];
         const variants = (p.product_variants ?? [])
@@ -73,9 +77,9 @@ async function loadProductBySlug(slug: string): Promise<MarketplaceItem | null> 
           depositAmount: p.deposit_amount > 0 ? p.deposit_amount : undefined,
           stock: stock || 1,
           sellerName: displaySellerName,
-          sellerCallsign: sellerRow?.callsign || undefined,
+          sellerCallsign: isOfficial ? undefined : sellerRow?.callsign || undefined,
           sellerType,
-          storeName: sellerRow?.store_name || undefined,
+          storeName: isOfficial ? "Official TW" : sellerRow?.store_name || undefined,
           originCity: p.origin_city_name || sellerRow?.city_name || "Indonesia",
           weightGrams: p.weight_grams,
           image: images[0],
