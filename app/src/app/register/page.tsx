@@ -3,24 +3,42 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2, UserPlus } from "lucide-react";
+import { CheckCircle2, Loader2, Store, User, UserPlus } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { cn } from "@/lib/utils";
+import type { SellerType } from "@/types/database";
+
+const PILOT_SPECIALTIES = ["Freestyle", "Racing", "Cinelifter", "Whoop / Micro"];
+const STORE_CATEGORIES = [
+  "FPV Parts & Gear",
+  "Drone & RTF Kit",
+  "Accessories & Merch",
+  "Repair & Custom Build",
+];
 
 export default function RegisterPage() {
   const router = useRouter();
+  const [sellerType, setSellerType] = useState<SellerType>("pilot");
+  const [storeName, setStoreName] = useState("");
   const [callsign, setCallsign] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [cityName, setCityName] = useState("");
-  const [specialty, setSpecialty] = useState("Freestyle");
+  const [specialty, setSpecialty] = useState(PILOT_SPECIALTIES[0]);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [submittedMode, setSubmittedMode] = useState<"none" | "confirm" | "ready">("none");
+
+  const handleSelectSellerType = (nextType: SellerType) => {
+    setSellerType(nextType);
+    setSpecialty(nextType === "store" ? STORE_CATEGORIES[0] : PILOT_SPECIALTIES[0]);
+    setError("");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +46,16 @@ export default function RegisterPage() {
 
     const cleanCallsign = callsign.trim().replace(/^@/, "");
     if (cleanCallsign.length < 3) {
-      setError("Callsign minimal 3 karakter.");
+      setError(
+        sellerType === "store"
+          ? "Handle toko minimal 3 karakter."
+          : "Callsign minimal 3 karakter."
+      );
+      return;
+    }
+
+    if (sellerType === "store" && storeName.trim().length < 2) {
+      setError("Nama toko wajib diisi.");
       return;
     }
 
@@ -45,6 +72,7 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       const supabase = createClient();
+      const cleanStoreName = sellerType === "store" ? storeName.trim() : null;
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -53,6 +81,8 @@ export default function RegisterPage() {
           data: {
             callsign: cleanCallsign,
             full_name: fullName.trim(),
+            seller_type: sellerType,
+            store_name: cleanStoreName,
           },
         },
       });
@@ -63,16 +93,29 @@ export default function RegisterPage() {
       }
 
       if (data.session && data.user) {
-        await supabase
+        const baseProfileUpdate = {
+          callsign: cleanCallsign.toLowerCase(),
+          full_name: fullName.trim(),
+          whatsapp: whatsapp.trim(),
+          city_name: cityName.trim(),
+          specialty,
+        };
+
+        const { error: profileErr } = await supabase
           .from("profiles")
           .update({
-            callsign: cleanCallsign.toLowerCase(),
-            full_name: fullName.trim(),
-            whatsapp: whatsapp.trim(),
-            city_name: cityName.trim(),
-            specialty,
+            ...baseProfileUpdate,
+            seller_type: sellerType,
+            store_name: cleanStoreName,
           })
           .eq("id", data.user.id);
+
+        if (profileErr) {
+          await supabase
+            .from("profiles")
+            .update(baseProfileUpdate)
+            .eq("id", data.user.id);
+        }
 
         router.push("/dashboard");
         router.refresh();
@@ -124,20 +167,102 @@ export default function RegisterPage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+              {/* Account Type Switch: Pilot vs Store */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold uppercase text-on-surface-muted">
+                  Daftar Sebagai
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSellerType("pilot")}
+                    className={cn(
+                      "flex items-start gap-3 p-3.5 rounded-md border text-left transition-colors cursor-pointer",
+                      sellerType === "pilot"
+                        ? "border-primary bg-primary/10 text-on-surface"
+                        : "border-outline bg-surface text-on-surface-muted hover:border-outline-strong"
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "w-9 h-9 rounded flex items-center justify-center shrink-0",
+                        sellerType === "pilot"
+                          ? "bg-primary text-on-primary"
+                          : "bg-surface-container text-on-surface-muted"
+                      )}
+                    >
+                      <User className="w-4 h-4" />
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-sm font-semibold uppercase tracking-wide text-on-surface">
+                        Pilot
+                      </span>
+                      <span className="text-xs text-on-surface-muted leading-4">
+                        Showcase rig FPV, ikut komunitas &amp; event, serta jual beli gear.
+                      </span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSellerType("store")}
+                    className={cn(
+                      "flex items-start gap-3 p-3.5 rounded-md border text-left transition-colors cursor-pointer",
+                      sellerType === "store"
+                        ? "border-primary bg-primary/10 text-on-surface"
+                        : "border-outline bg-surface text-on-surface-muted hover:border-outline-strong"
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "w-9 h-9 rounded flex items-center justify-center shrink-0",
+                        sellerType === "store"
+                          ? "bg-primary text-on-primary"
+                          : "bg-surface-container text-on-surface-muted"
+                      )}
+                    >
+                      <Store className="w-4 h-4" />
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-sm font-semibold uppercase tracking-wide text-on-surface">
+                        Toko / Store
+                      </span>
+                      <span className="text-xs text-on-surface-muted leading-4">
+                        Titip jual produk FPV &amp; miliki etalase toko di TW Marketplace.
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {sellerType === "store" && (
+                <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
+                  Nama Toko
+                  <input
+                    required
+                    type="text"
+                    value={storeName}
+                    onChange={(e) => setStoreName(e.target.value)}
+                    placeholder="Garuda FPV Shop"
+                    className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
+                  />
+                </label>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
-                  Unique Pilot Callsign
+                  {sellerType === "store" ? "Handle / Username Toko" : "Unique Pilot Callsign"}
                   <input
                     required
                     type="text"
                     value={callsign}
                     onChange={(e) => setCallsign(e.target.value)}
-                    placeholder="VORTEXFPV"
+                    placeholder={sellerType === "store" ? "garudafpv" : "VORTEXFPV"}
                     className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
-                  Full Name
+                  {sellerType === "store" ? "Nama Pemilik / PIC" : "Full Name"}
                   <input
                     required
                     type="text"
@@ -186,16 +311,19 @@ export default function RegisterPage() {
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold uppercase text-on-surface-muted">
-                  Flying Specialty
+                  {sellerType === "store" ? "Kategori Toko" : "Flying Specialty"}
                   <select
                     value={specialty}
                     onChange={(e) => setSpecialty(e.target.value)}
                     className="rounded bg-surface border border-outline text-sm text-on-surface px-3 py-2.5 focus:border-secondary focus:ring-0"
                   >
-                    <option>Freestyle</option>
-                    <option>Racing</option>
-                    <option>Cinelifter</option>
-                    <option>Whoop / Micro</option>
+                    {(sellerType === "store" ? STORE_CATEGORIES : PILOT_SPECIALTIES).map(
+                      (opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      )
+                    )}
                   </select>
                 </label>
               </div>
