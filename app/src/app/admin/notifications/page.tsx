@@ -52,7 +52,7 @@ const STATUS_STYLE: Record<NotificationLogRow["status"], string> = {
   queued: "bg-amber-500/15 border-amber-500/40 text-amber-300",
 };
 
-const LOGS_PER_PAGE = 20;
+const LOGS_PER_PAGE = 10;
 
 export default function AdminNotificationsPage() {
   const { profile, loading: authLoading } = useAuth();
@@ -63,6 +63,7 @@ export default function AdminNotificationsPage() {
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(LOGS_PER_PAGE);
   const [channelFilter, setChannelFilter] = useState<
     "all" | NotificationLogRow["channel"]
   >("all");
@@ -464,10 +465,10 @@ export default function AdminNotificationsPage() {
           <div className="flex flex-col gap-3">
             {filtered
               .slice(
-                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / LOGS_PER_PAGE))) - 1) *
-                  LOGS_PER_PAGE,
-                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / LOGS_PER_PAGE))) *
-                  LOGS_PER_PAGE
+                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) *
+                  pageSize,
+                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) *
+                  pageSize
               )
               .map((row) => {
               const meta = CHANNEL_META[row.channel] ?? CHANNEL_META.email;
@@ -566,11 +567,12 @@ export default function AdminNotificationsPage() {
         <Pagination
           currentPage={Math.min(
             currentPage,
-            Math.max(1, Math.ceil(filtered.length / LOGS_PER_PAGE))
+            Math.max(1, Math.ceil(filtered.length / pageSize))
           )}
           totalItems={filtered.length}
-          pageSize={LOGS_PER_PAGE}
+          pageSize={pageSize}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           className="pt-2"
         />
       </AdminShell>

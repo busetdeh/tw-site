@@ -239,7 +239,7 @@ const INPUT_CLASS =
   "w-full rounded bg-surface-deep border border-outline focus:border-secondary focus:ring-0 text-on-surface text-sm px-3 py-2";
 const LABEL_CLASS =
   "font-label text-label-sm uppercase text-on-surface-muted";
-const PILOTS_PER_PAGE = 15;
+const PILOTS_PER_PAGE = 10;
 
 export default function AdminPilotsPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -252,6 +252,7 @@ export default function AdminPilotsPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PILOTS_PER_PAGE);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -337,15 +338,15 @@ export default function AdminPilotsPage() {
     });
   }, [pilots, query, statusFilter, typeFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PILOTS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedPilots = useMemo(
     () =>
       filtered.slice(
-        (safePage - 1) * PILOTS_PER_PAGE,
-        safePage * PILOTS_PER_PAGE
+        (safePage - 1) * pageSize,
+        safePage * pageSize
       ),
-    [filtered, safePage]
+    [filtered, safePage, pageSize]
   );
 
   const detailPilot = detailId ? pilots.find((p) => p.id === detailId) ?? null : null;
@@ -1246,8 +1247,9 @@ export default function AdminPilotsPage() {
         <Pagination
           currentPage={safePage}
           totalItems={filtered.length}
-          pageSize={PILOTS_PER_PAGE}
+          pageSize={pageSize}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           className="pt-2"
         />
       </AdminShell>

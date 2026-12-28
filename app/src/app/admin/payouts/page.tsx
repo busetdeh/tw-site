@@ -29,7 +29,7 @@ interface PayoutRow {
   isLive?: boolean;
 }
 
-const PAYOUTS_PER_PAGE = 15;
+const PAYOUTS_PER_PAGE = 10;
 
 export default function AdminPayoutsPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -40,6 +40,7 @@ export default function AdminPayoutsPage() {
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | PayoutStatus>("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAYOUTS_PER_PAGE);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -363,10 +364,10 @@ export default function AdminPayoutsPage() {
               <tbody className="divide-y divide-outline">
                 {visibleRows
                   .slice(
-                    (Math.min(currentPage, Math.max(1, Math.ceil(visibleRows.length / PAYOUTS_PER_PAGE))) - 1) *
-                      PAYOUTS_PER_PAGE,
-                    Math.min(currentPage, Math.max(1, Math.ceil(visibleRows.length / PAYOUTS_PER_PAGE))) *
-                      PAYOUTS_PER_PAGE
+                    (Math.min(currentPage, Math.max(1, Math.ceil(visibleRows.length / pageSize))) - 1) *
+                      pageSize,
+                    Math.min(currentPage, Math.max(1, Math.ceil(visibleRows.length / pageSize))) *
+                      pageSize
                   )
                   .map((r) => (
                   <tr key={r.id} className="hover:bg-surface-container-high/50">
@@ -449,11 +450,12 @@ export default function AdminPayoutsPage() {
           <Pagination
             currentPage={Math.min(
               currentPage,
-              Math.max(1, Math.ceil(visibleRows.length / PAYOUTS_PER_PAGE))
+              Math.max(1, Math.ceil(visibleRows.length / pageSize))
             )}
             totalItems={visibleRows.length}
-            pageSize={PAYOUTS_PER_PAGE}
+            pageSize={pageSize}
             onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
             className="pt-2"
           />
       </AdminShell>

@@ -73,7 +73,7 @@ function calcPlatformFee(amount: number, s: PlatformSettings): number {
   );
 }
 
-const ORDERS_PER_PAGE = 15;
+const ORDERS_PER_PAGE = 10;
 
 export default function AdminOrdersPage() {
   const { profile, loading: authLoading } = useAuth();
@@ -94,6 +94,7 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | Order["payment_status"]>("all");
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(ORDERS_PER_PAGE);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -673,10 +674,10 @@ export default function AdminOrdersPage() {
           <div className="flex flex-col gap-4">
             {filtered
               .slice(
-                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / ORDERS_PER_PAGE))) - 1) *
-                  ORDERS_PER_PAGE,
-                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / ORDERS_PER_PAGE))) *
-                  ORDERS_PER_PAGE
+                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) *
+                  pageSize,
+                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) *
+                  pageSize
               )
               .map((order) => (
               <div
@@ -955,11 +956,12 @@ export default function AdminOrdersPage() {
         <Pagination
           currentPage={Math.min(
             currentPage,
-            Math.max(1, Math.ceil(filtered.length / ORDERS_PER_PAGE))
+            Math.max(1, Math.ceil(filtered.length / pageSize))
           )}
           totalItems={filtered.length}
-          pageSize={ORDERS_PER_PAGE}
+          pageSize={pageSize}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           className="pt-2"
         />
       </AdminShell>

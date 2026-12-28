@@ -61,7 +61,7 @@ function makeSlug(name: string): string {
   return `${base || "spot"}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-const SPOTS_PER_PAGE = 12;
+const SPOTS_PER_PAGE = 10;
 
 export default function AdminFlySpotsPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -69,6 +69,7 @@ export default function AdminFlySpotsPage() {
 
   const [spots, setSpots] = useState<AdminSpotRow[]>(DEMO_SPOTS);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(SPOTS_PER_PAGE);
   const [usingLiveData, setUsingLiveData] = useState(false);
 
   // Form state
@@ -674,10 +675,10 @@ export default function AdminFlySpotsPage() {
             <tbody className="divide-y divide-outline">
               {spots
                 .slice(
-                  (Math.min(currentPage, Math.max(1, Math.ceil(spots.length / SPOTS_PER_PAGE))) - 1) *
-                    SPOTS_PER_PAGE,
-                  Math.min(currentPage, Math.max(1, Math.ceil(spots.length / SPOTS_PER_PAGE))) *
-                    SPOTS_PER_PAGE
+                  (Math.min(currentPage, Math.max(1, Math.ceil(spots.length / pageSize))) - 1) *
+                    pageSize,
+                  Math.min(currentPage, Math.max(1, Math.ceil(spots.length / pageSize))) *
+                    pageSize
                 )
                 .map((s) => (
                 <tr key={s.id} className="hover:bg-surface-container-high/50">
@@ -765,11 +766,12 @@ export default function AdminFlySpotsPage() {
         <Pagination
           currentPage={Math.min(
             currentPage,
-            Math.max(1, Math.ceil(spots.length / SPOTS_PER_PAGE))
+            Math.max(1, Math.ceil(spots.length / pageSize))
           )}
           totalItems={spots.length}
-          pageSize={SPOTS_PER_PAGE}
+          pageSize={pageSize}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           className="pt-2"
         />
       </AdminShell>

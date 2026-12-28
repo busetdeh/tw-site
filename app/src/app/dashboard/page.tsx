@@ -50,7 +50,9 @@ export default function MemberDashboardPage() {
   const { user, profile, loading, signOut } = useAuth();
   const [filter, setFilter] = useState<"all" | "order" | "rental">("all");
   const [activityPage, setActivityPage] = useState(1);
+  const [activityPageSize, setActivityPageSize] = useState(DASHBOARD_PAGE_SIZE);
   const [eventsPage, setEventsPage] = useState(1);
+  const [eventsPageSize, setEventsPageSize] = useState(DASHBOARD_PAGE_SIZE);
   const [rigCount, setRigCount] = useState<number | null>(null);
   const [listingCount, setListingCount] = useState<number | null>(null);
   const [activeOrdersCount, setActiveOrdersCount] = useState<number>(0);
@@ -222,20 +224,20 @@ export default function MemberDashboardPage() {
 
   const safeActivityPage = Math.min(
     activityPage,
-    Math.max(1, Math.ceil(rows.length / DASHBOARD_PAGE_SIZE))
+    Math.max(1, Math.ceil(rows.length / activityPageSize))
   );
   const paginatedRows = rows.slice(
-    (safeActivityPage - 1) * DASHBOARD_PAGE_SIZE,
-    safeActivityPage * DASHBOARD_PAGE_SIZE
+    (safeActivityPage - 1) * activityPageSize,
+    safeActivityPage * activityPageSize
   );
 
   const safeEventsPage = Math.min(
     eventsPage,
-    Math.max(1, Math.ceil(displayedEventRegs.length / DASHBOARD_PAGE_SIZE))
+    Math.max(1, Math.ceil(displayedEventRegs.length / eventsPageSize))
   );
   const paginatedEventRegs = displayedEventRegs.slice(
-    (safeEventsPage - 1) * DASHBOARD_PAGE_SIZE,
-    safeEventsPage * DASHBOARD_PAGE_SIZE
+    (safeEventsPage - 1) * eventsPageSize,
+    safeEventsPage * eventsPageSize
   );
 
   const displayCallsign = profile?.callsign
@@ -451,8 +453,9 @@ export default function MemberDashboardPage() {
             <Pagination
               currentPage={safeActivityPage}
               totalItems={rows.length}
-              pageSize={DASHBOARD_PAGE_SIZE}
+              pageSize={activityPageSize}
               onPageChange={setActivityPage}
+              onPageSizeChange={setActivityPageSize}
               className="pt-3"
             />
           </section>
@@ -545,8 +548,9 @@ export default function MemberDashboardPage() {
             <Pagination
               currentPage={safeEventsPage}
               totalItems={displayedEventRegs.length}
-              pageSize={DASHBOARD_PAGE_SIZE}
+              pageSize={eventsPageSize}
               onPageChange={setEventsPage}
+              onPageSizeChange={setEventsPageSize}
               className="pt-3"
             />
           </section>

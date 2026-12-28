@@ -32,7 +32,7 @@ const STATUS_OPTIONS: { value: RepairBooking["status"]; label: string }[] = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
-const REPAIRS_PER_PAGE = 15;
+const REPAIRS_PER_PAGE = 10;
 
 export default function AdminRepairBookingsPage() {
   const { profile, loading: authLoading } = useAuth();
@@ -40,6 +40,7 @@ export default function AdminRepairBookingsPage() {
 
   const [rows, setRows] = useState<BookingRow[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(REPAIRS_PER_PAGE);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -226,10 +227,10 @@ export default function AdminRepairBookingsPage() {
               <tbody className="divide-y divide-outline">
                 {rows
                   .slice(
-                    (Math.min(currentPage, Math.max(1, Math.ceil(rows.length / REPAIRS_PER_PAGE))) - 1) *
-                      REPAIRS_PER_PAGE,
-                    Math.min(currentPage, Math.max(1, Math.ceil(rows.length / REPAIRS_PER_PAGE))) *
-                      REPAIRS_PER_PAGE
+                    (Math.min(currentPage, Math.max(1, Math.ceil(rows.length / pageSize))) - 1) *
+                      pageSize,
+                    Math.min(currentPage, Math.max(1, Math.ceil(rows.length / pageSize))) *
+                      pageSize
                   )
                   .map((row) => (
                   <tr key={row.id} className="align-top">
@@ -283,11 +284,12 @@ export default function AdminRepairBookingsPage() {
         <Pagination
           currentPage={Math.min(
             currentPage,
-            Math.max(1, Math.ceil(rows.length / REPAIRS_PER_PAGE))
+            Math.max(1, Math.ceil(rows.length / pageSize))
           )}
           totalItems={rows.length}
-          pageSize={REPAIRS_PER_PAGE}
+          pageSize={pageSize}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           className="pt-2"
         />
       </AdminShell>

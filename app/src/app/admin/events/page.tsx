@@ -105,7 +105,7 @@ function formatEventDate(iso: string): string {
   });
 }
 
-const EVENTS_PER_PAGE = 12;
+const EVENTS_PER_PAGE = 10;
 
 export default function AdminEventsPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -116,6 +116,7 @@ export default function AdminEventsPage() {
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "published" | "draft" | "race" | "funfly">("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(EVENTS_PER_PAGE);
 
   // Form state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -790,10 +791,10 @@ export default function AdminEventsPage() {
               <tbody className="divide-y divide-outline">
                 {filtered
                   .slice(
-                    (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / EVENTS_PER_PAGE))) - 1) *
-                      EVENTS_PER_PAGE,
-                    Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / EVENTS_PER_PAGE))) *
-                      EVENTS_PER_PAGE
+                    (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) *
+                      pageSize,
+                    Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) *
+                      pageSize
                   )
                   .map((ev) => (
                   <tr
@@ -886,11 +887,12 @@ export default function AdminEventsPage() {
           <Pagination
             currentPage={Math.min(
               currentPage,
-              Math.max(1, Math.ceil(filtered.length / EVENTS_PER_PAGE))
+              Math.max(1, Math.ceil(filtered.length / pageSize))
             )}
             totalItems={filtered.length}
-            pageSize={EVENTS_PER_PAGE}
+            pageSize={pageSize}
             onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
             className="pt-2"
           />
             </>

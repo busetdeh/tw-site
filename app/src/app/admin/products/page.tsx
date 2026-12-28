@@ -91,7 +91,7 @@ function makeSlug(name: string): string {
   return `${base || "item"}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-const PRODUCTS_PER_PAGE = 15;
+const PRODUCTS_PER_PAGE = 10;
 
 export default function AdminProductsPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -101,6 +101,7 @@ export default function AdminProductsPage() {
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | CatalogCategory>("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PRODUCTS_PER_PAGE);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<CatalogCategory>("merch");
@@ -863,10 +864,10 @@ export default function AdminProductsPage() {
               <tbody className="divide-y divide-outline">
                 {filteredItems
                   .slice(
-                    (Math.min(currentPage, Math.max(1, Math.ceil(filteredItems.length / PRODUCTS_PER_PAGE))) - 1) *
-                      PRODUCTS_PER_PAGE,
-                    Math.min(currentPage, Math.max(1, Math.ceil(filteredItems.length / PRODUCTS_PER_PAGE))) *
-                      PRODUCTS_PER_PAGE
+                    (Math.min(currentPage, Math.max(1, Math.ceil(filteredItems.length / pageSize))) - 1) *
+                      pageSize,
+                    Math.min(currentPage, Math.max(1, Math.ceil(filteredItems.length / pageSize))) *
+                      pageSize
                   )
                   .map((item) => {
                   const badge = BADGE_MAP[item.category];
@@ -947,11 +948,12 @@ export default function AdminProductsPage() {
           <Pagination
             currentPage={Math.min(
               currentPage,
-              Math.max(1, Math.ceil(filteredItems.length / PRODUCTS_PER_PAGE))
+              Math.max(1, Math.ceil(filteredItems.length / pageSize))
             )}
             totalItems={filteredItems.length}
-            pageSize={PRODUCTS_PER_PAGE}
+            pageSize={pageSize}
             onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
             className="pt-2"
           />
       </AdminShell>

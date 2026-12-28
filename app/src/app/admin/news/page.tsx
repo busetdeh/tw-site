@@ -100,7 +100,7 @@ function formatDate(iso: string): string {
   });
 }
 
-const NEWS_PER_PAGE = 12;
+const NEWS_PER_PAGE = 10;
 
 export default function AdminNewsPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -110,6 +110,7 @@ export default function AdminNewsPage() {
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "published" | "draft" | NewsCategory>("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(NEWS_PER_PAGE);
 
   // Form state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -786,10 +787,10 @@ export default function AdminNewsPage() {
             <tbody className="divide-y divide-outline">
               {filtered
                 .slice(
-                  (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / NEWS_PER_PAGE))) - 1) *
-                    NEWS_PER_PAGE,
-                  Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / NEWS_PER_PAGE))) *
-                    NEWS_PER_PAGE
+                  (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) *
+                    pageSize,
+                  Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) *
+                    pageSize
                 )
                 .map((post) => (
                 <tr key={post.id} className="hover:bg-surface-container-high/50">
@@ -892,11 +893,12 @@ export default function AdminNewsPage() {
         <Pagination
           currentPage={Math.min(
             currentPage,
-            Math.max(1, Math.ceil(filtered.length / NEWS_PER_PAGE))
+            Math.max(1, Math.ceil(filtered.length / pageSize))
           )}
           totalItems={filtered.length}
-          pageSize={NEWS_PER_PAGE}
+          pageSize={pageSize}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           className="pt-2"
         />
       </AdminShell>

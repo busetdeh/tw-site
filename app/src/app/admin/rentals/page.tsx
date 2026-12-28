@@ -67,7 +67,7 @@ interface PilotOption {
   fullName: string;
 }
 
-const RENTALS_PER_PAGE = 15;
+const RENTALS_PER_PAGE = 10;
 
 export default function AdminRentalsPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -79,6 +79,7 @@ export default function AdminRentalsPage() {
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "active" | "completed">("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(RENTALS_PER_PAGE);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -437,10 +438,10 @@ export default function AdminRentalsPage() {
               <tbody className="divide-y divide-outline">
                 {filtered
                   .slice(
-                    (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / RENTALS_PER_PAGE))) - 1) *
-                      RENTALS_PER_PAGE,
-                    Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / RENTALS_PER_PAGE))) *
-                      RENTALS_PER_PAGE
+                    (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) *
+                      pageSize,
+                    Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) *
+                      pageSize
                   )
                   .map((r) => (
                   <tr key={r.id} className="hover:bg-surface-container-high/50">
@@ -479,11 +480,12 @@ export default function AdminRentalsPage() {
           <Pagination
             currentPage={Math.min(
               currentPage,
-              Math.max(1, Math.ceil(filtered.length / RENTALS_PER_PAGE))
+              Math.max(1, Math.ceil(filtered.length / pageSize))
             )}
             totalItems={filtered.length}
-            pageSize={RENTALS_PER_PAGE}
+            pageSize={pageSize}
             onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
             className="pt-2"
           />
       </AdminShell>

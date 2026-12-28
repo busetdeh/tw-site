@@ -42,7 +42,7 @@ const DEMO_GALLERY: GalleryRow[] = [
 
 const CATEGORIES = ["Freestyle", "Racing", "Cinelifter", "Events"];
 
-const GALLERY_PER_PAGE = 12;
+const GALLERY_PER_PAGE = 10;
 
 export default function AdminGalleryPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -50,6 +50,7 @@ export default function AdminGalleryPage() {
 
   const [items, setItems] = useState<GalleryRow[]>(DEMO_GALLERY);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(GALLERY_PER_PAGE);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -390,10 +391,10 @@ export default function AdminGalleryPage() {
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {items
             .slice(
-              (Math.min(currentPage, Math.max(1, Math.ceil(items.length / GALLERY_PER_PAGE))) - 1) *
-                GALLERY_PER_PAGE,
-              Math.min(currentPage, Math.max(1, Math.ceil(items.length / GALLERY_PER_PAGE))) *
-                GALLERY_PER_PAGE
+              (Math.min(currentPage, Math.max(1, Math.ceil(items.length / pageSize))) - 1) *
+                pageSize,
+              Math.min(currentPage, Math.max(1, Math.ceil(items.length / pageSize))) *
+                pageSize
             )
             .map((row) => (
             <div
@@ -449,11 +450,12 @@ export default function AdminGalleryPage() {
         <Pagination
           currentPage={Math.min(
             currentPage,
-            Math.max(1, Math.ceil(items.length / GALLERY_PER_PAGE))
+            Math.max(1, Math.ceil(items.length / pageSize))
           )}
           totalItems={items.length}
-          pageSize={GALLERY_PER_PAGE}
+          pageSize={pageSize}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           className="pt-2"
         />
       </AdminShell>

@@ -8,21 +8,27 @@ interface PaginationProps {
   totalItems: number;
   pageSize: number;
   onPageChange: (page: number) => void;
+  pageSizeOptions?: number[];
+  onPageSizeChange?: (size: number) => void;
   className?: string;
 }
+
+export const DEFAULT_PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];
 
 export function Pagination({
   currentPage,
   totalItems,
   pageSize,
   onPageChange,
+  pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
+  onPageSizeChange,
   className,
 }: PaginationProps) {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  if (totalPages <= 1) return null;
+  if (totalPages <= 1 && (!onPageSizeChange || totalItems === 0)) return null;
 
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
-  const start = (safePage - 1) * pageSize + 1;
+  const start = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const end = Math.min(totalItems, safePage * pageSize);
 
   const pages: number[] = [];
@@ -47,10 +53,34 @@ export function Pagination({
         className
       )}
     >
-      <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted tabular-nums">
-        Showing {start}–{end} of {totalItems}
-      </p>
+      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted tabular-nums">
+          Showing {start}–{end} of {totalItems}
+        </p>
 
+        {onPageSizeChange && (
+          <label className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
+            <span>Tampilkan</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                onPageSizeChange(Number(e.target.value));
+                onPageChange(1);
+              }}
+              aria-label="Jumlah data per halaman"
+              className="rounded bg-surface-container border border-outline focus:border-secondary focus:ring-0 px-2 py-1 text-xs font-semibold text-on-surface tabular-nums cursor-pointer"
+            >
+              {pageSizeOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+
+      {totalPages > 1 && (
       <div className="flex items-center gap-1.5 flex-wrap justify-center">
         <button
           type="button"
@@ -91,6 +121,7 @@ export function Pagination({
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
+      )}
     </nav>
   );
 }

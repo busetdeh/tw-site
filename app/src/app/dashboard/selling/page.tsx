@@ -111,7 +111,9 @@ export default function SellerHubPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<"listings" | "orders" | "payouts">("listings");
   const [listingsPage, setListingsPage] = useState(1);
+  const [listingsPageSize, setListingsPageSize] = useState(SELLER_PAGE_SIZE);
   const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersPageSize, setOrdersPageSize] = useState(SELLER_PAGE_SIZE);
   const [modalOpen, setModalOpen] = useState(false);
   const [listings, setListings] = useState<SellerListingRow[]>([]);
   const [feeSettings, setFeeSettings] = useState<PlatformSettings>({
@@ -887,10 +889,10 @@ export default function SellerHubPage() {
                 <tbody className="divide-y divide-outline">
                   {listings
                     .slice(
-                      (Math.min(listingsPage, Math.max(1, Math.ceil(listings.length / SELLER_PAGE_SIZE))) - 1) *
-                        SELLER_PAGE_SIZE,
-                      Math.min(listingsPage, Math.max(1, Math.ceil(listings.length / SELLER_PAGE_SIZE))) *
-                        SELLER_PAGE_SIZE
+                      (Math.min(listingsPage, Math.max(1, Math.ceil(listings.length / listingsPageSize))) - 1) *
+                        listingsPageSize,
+                      Math.min(listingsPage, Math.max(1, Math.ceil(listings.length / listingsPageSize))) *
+                        listingsPageSize
                     )
                     .map((l) => {
                     const variantCount = l.variants.filter(
@@ -978,11 +980,12 @@ export default function SellerHubPage() {
             <Pagination
               currentPage={Math.min(
                 listingsPage,
-                Math.max(1, Math.ceil(listings.length / SELLER_PAGE_SIZE))
+                Math.max(1, Math.ceil(listings.length / listingsPageSize))
               )}
               totalItems={listings.length}
-              pageSize={SELLER_PAGE_SIZE}
+              pageSize={listingsPageSize}
               onPageChange={setListingsPage}
+              onPageSizeChange={setListingsPageSize}
               className="pt-4 mt-4"
             />
           )}
@@ -1011,10 +1014,10 @@ export default function SellerHubPage() {
                 <div className="divide-y divide-outline">
                   {sellerOrders
                     .slice(
-                      (Math.min(ordersPage, Math.max(1, Math.ceil(sellerOrders.length / SELLER_PAGE_SIZE))) - 1) *
-                        SELLER_PAGE_SIZE,
-                      Math.min(ordersPage, Math.max(1, Math.ceil(sellerOrders.length / SELLER_PAGE_SIZE))) *
-                        SELLER_PAGE_SIZE
+                      (Math.min(ordersPage, Math.max(1, Math.ceil(sellerOrders.length / ordersPageSize))) - 1) *
+                        ordersPageSize,
+                      Math.min(ordersPage, Math.max(1, Math.ceil(sellerOrders.length / ordersPageSize))) *
+                        ordersPageSize
                     )
                     .map((ord) => {
                     const trackingVal =
@@ -1128,11 +1131,12 @@ export default function SellerHubPage() {
               <Pagination
                 currentPage={Math.min(
                   ordersPage,
-                  Math.max(1, Math.ceil(sellerOrders.length / SELLER_PAGE_SIZE))
+                  Math.max(1, Math.ceil(sellerOrders.length / ordersPageSize))
                 )}
                 totalItems={sellerOrders.length}
-                pageSize={SELLER_PAGE_SIZE}
+                pageSize={ordersPageSize}
                 onPageChange={setOrdersPage}
+                onPageSizeChange={setOrdersPageSize}
                 className="pt-4"
               />
             </div>

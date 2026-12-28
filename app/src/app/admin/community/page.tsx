@@ -43,7 +43,7 @@ interface AdminPostRow extends CommunityPost {
   author: FeedAuthor;
 }
 
-const MOD_POSTS_PER_PAGE = 15;
+const MOD_POSTS_PER_PAGE = 10;
 
 export default function AdminCommunityModerationPage() {
   const { user, profile } = useAuth();
@@ -59,6 +59,7 @@ export default function AdminCommunityModerationPage() {
   >("all");
   const [query, setQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(MOD_POSTS_PER_PAGE);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -436,10 +437,10 @@ export default function AdminCommunityModerationPage() {
           <div className="flex flex-col gap-3">
             {filtered
               .slice(
-                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / MOD_POSTS_PER_PAGE))) - 1) *
-                  MOD_POSTS_PER_PAGE,
-                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / MOD_POSTS_PER_PAGE))) *
-                  MOD_POSTS_PER_PAGE
+                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) *
+                  pageSize,
+                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / pageSize))) *
+                  pageSize
               )
               .map((row) => (
               <div
@@ -589,11 +590,12 @@ export default function AdminCommunityModerationPage() {
         <Pagination
           currentPage={Math.min(
             currentPage,
-            Math.max(1, Math.ceil(filtered.length / MOD_POSTS_PER_PAGE))
+            Math.max(1, Math.ceil(filtered.length / pageSize))
           )}
           totalItems={filtered.length}
-          pageSize={MOD_POSTS_PER_PAGE}
+          pageSize={pageSize}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           className="pt-2"
         />
         </>
