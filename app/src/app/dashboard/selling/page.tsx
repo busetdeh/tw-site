@@ -30,9 +30,11 @@ import {
   type VariantDraft,
 } from "@/components/admin/product-variants-editor";
 import { cn, formatRupiah } from "@/lib/utils";
+import { Pagination } from "@/components/ui/pagination";
 import type { PlatformSettings, Product, ProductVariant, SubOrder } from "@/types/database";
 
 const SHIPPING_SLA_HOURS = 12;
+const SELLER_PAGE_SIZE = 10;
 
 interface SellerOrderRow {
   id: string;
@@ -108,6 +110,8 @@ function makeSlug(name: string): string {
 export default function SellerHubPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<"listings" | "orders" | "payouts">("listings");
+  const [listingsPage, setListingsPage] = useState(1);
+  const [ordersPage, setOrdersPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [listings, setListings] = useState<SellerListingRow[]>([]);
   const [feeSettings, setFeeSettings] = useState<PlatformSettings>({
@@ -881,7 +885,14 @@ export default function SellerHubPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline">
-                  {listings.map((l) => {
+                  {listings
+                    .slice(
+                      (Math.min(listingsPage, Math.max(1, Math.ceil(listings.length / SELLER_PAGE_SIZE))) - 1) *
+                        SELLER_PAGE_SIZE,
+                      Math.min(listingsPage, Math.max(1, Math.ceil(listings.length / SELLER_PAGE_SIZE))) *
+                        SELLER_PAGE_SIZE
+                    )
+                    .map((l) => {
                     const variantCount = l.variants.filter(
                       (v) =>
                         v.label &&
@@ -963,6 +974,19 @@ export default function SellerHubPage() {
             )
           )}
 
+          {tab === "listings" && (
+            <Pagination
+              currentPage={Math.min(
+                listingsPage,
+                Math.max(1, Math.ceil(listings.length / SELLER_PAGE_SIZE))
+              )}
+              totalItems={listings.length}
+              pageSize={SELLER_PAGE_SIZE}
+              onPageChange={setListingsPage}
+              className="pt-4 mt-4"
+            />
+          )}
+
           {tab === "orders" && (
             <div className="flex flex-col gap-4">
               {orderNotice && (
@@ -985,7 +1009,14 @@ export default function SellerHubPage() {
                 </p>
               ) : (
                 <div className="divide-y divide-outline">
-                  {sellerOrders.map((ord) => {
+                  {sellerOrders
+                    .slice(
+                      (Math.min(ordersPage, Math.max(1, Math.ceil(sellerOrders.length / SELLER_PAGE_SIZE))) - 1) *
+                        SELLER_PAGE_SIZE,
+                      Math.min(ordersPage, Math.max(1, Math.ceil(sellerOrders.length / SELLER_PAGE_SIZE))) *
+                        SELLER_PAGE_SIZE
+                    )
+                    .map((ord) => {
                     const trackingVal =
                       trackingInputs[ord.id] ?? ord.trackingNumber;
                     const urgency = getShippingUrgency(ord, nowMs);
@@ -1094,6 +1125,16 @@ export default function SellerHubPage() {
                   })}
                 </div>
               )}
+              <Pagination
+                currentPage={Math.min(
+                  ordersPage,
+                  Math.max(1, Math.ceil(sellerOrders.length / SELLER_PAGE_SIZE))
+                )}
+                totalItems={sellerOrders.length}
+                pageSize={SELLER_PAGE_SIZE}
+                onPageChange={setOrdersPage}
+                className="pt-4"
+              />
             </div>
           )}
 

@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
@@ -41,11 +42,14 @@ const DEMO_GALLERY: GalleryRow[] = [
 
 const CATEGORIES = ["Freestyle", "Racing", "Cinelifter", "Events"];
 
+const GALLERY_PER_PAGE = 12;
+
 export default function AdminGalleryPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [items, setItems] = useState<GalleryRow[]>(DEMO_GALLERY);
+  const [currentPage, setCurrentPage] = useState(1);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -384,7 +388,14 @@ export default function AdminGalleryPage() {
 
         {/* List */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {items.map((row) => (
+          {items
+            .slice(
+              (Math.min(currentPage, Math.max(1, Math.ceil(items.length / GALLERY_PER_PAGE))) - 1) *
+                GALLERY_PER_PAGE,
+              Math.min(currentPage, Math.max(1, Math.ceil(items.length / GALLERY_PER_PAGE))) *
+                GALLERY_PER_PAGE
+            )
+            .map((row) => (
             <div
               key={row.id}
               className="rounded-lg bg-surface-container border border-outline overflow-hidden flex flex-col"
@@ -435,6 +446,16 @@ export default function AdminGalleryPage() {
             </div>
           ))}
         </section>
+        <Pagination
+          currentPage={Math.min(
+            currentPage,
+            Math.max(1, Math.ceil(items.length / GALLERY_PER_PAGE))
+          )}
+          totalItems={items.length}
+          pageSize={GALLERY_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
       </AdminShell>
       <Footer />
     </div>

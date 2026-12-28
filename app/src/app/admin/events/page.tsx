@@ -10,6 +10,7 @@ import { EventRegistrationFormsManager } from "@/components/admin/event-registra
 import { EventRegistrationsList } from "@/components/admin/event-registrations-list";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { deleteStorageRecord, uploadUserImage } from "@/lib/supabase/storage";
@@ -104,6 +105,8 @@ function formatEventDate(iso: string): string {
   });
 }
 
+const EVENTS_PER_PAGE = 12;
+
 export default function AdminEventsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -112,6 +115,7 @@ export default function AdminEventsPage() {
   const [adminTab, setAdminTab] = useState<"events" | "forms" | "registrations">("events");
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "published" | "draft" | "race" | "funfly">("all");
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Form state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -784,7 +788,14 @@ export default function AdminEventsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline">
-                {filtered.map((ev) => (
+                {filtered
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / EVENTS_PER_PAGE))) - 1) *
+                      EVENTS_PER_PAGE,
+                    Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / EVENTS_PER_PAGE))) *
+                      EVENTS_PER_PAGE
+                  )
+                  .map((ev) => (
                   <tr
                     key={ev.id}
                     className="hover:bg-surface-container-high/50 transition-colors"
@@ -872,6 +883,16 @@ export default function AdminEventsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={Math.min(
+              currentPage,
+              Math.max(1, Math.ceil(filtered.length / EVENTS_PER_PAGE))
+            )}
+            totalItems={filtered.length}
+            pageSize={EVENTS_PER_PAGE}
+            onPageChange={setCurrentPage}
+            className="pt-2"
+          />
             </>
           )}
       </AdminShell>

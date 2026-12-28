@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
@@ -31,11 +32,14 @@ const STATUS_OPTIONS: { value: RepairBooking["status"]; label: string }[] = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
+const REPAIRS_PER_PAGE = 15;
+
 export default function AdminRepairBookingsPage() {
   const { profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [rows, setRows] = useState<BookingRow[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -220,7 +224,14 @@ export default function AdminRepairBookingsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline">
-                {rows.map((row) => (
+                {rows
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(rows.length / REPAIRS_PER_PAGE))) - 1) *
+                      REPAIRS_PER_PAGE,
+                    Math.min(currentPage, Math.max(1, Math.ceil(rows.length / REPAIRS_PER_PAGE))) *
+                      REPAIRS_PER_PAGE
+                  )
+                  .map((row) => (
                   <tr key={row.id} className="align-top">
                     <td className="py-3 pr-4 font-mono text-xs text-on-surface whitespace-nowrap">
                       {row.bookingCode}
@@ -269,6 +280,16 @@ export default function AdminRepairBookingsPage() {
             </table>
           )}
         </section>
+        <Pagination
+          currentPage={Math.min(
+            currentPage,
+            Math.max(1, Math.ceil(rows.length / REPAIRS_PER_PAGE))
+          )}
+          totalItems={rows.length}
+          pageSize={REPAIRS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
       </AdminShell>
       <Footer />
     </div>

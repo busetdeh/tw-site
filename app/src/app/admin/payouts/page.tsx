@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { uploadStorageImage } from "@/lib/supabase/storage";
@@ -28,6 +29,8 @@ interface PayoutRow {
   isLive?: boolean;
 }
 
+const PAYOUTS_PER_PAGE = 15;
+
 export default function AdminPayoutsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -36,6 +39,7 @@ export default function AdminPayoutsPage() {
   const [rows, setRows] = useState<PayoutRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | PayoutStatus>("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -357,7 +361,14 @@ export default function AdminPayoutsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline">
-                {visibleRows.map((r) => (
+                {visibleRows
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(visibleRows.length / PAYOUTS_PER_PAGE))) - 1) *
+                      PAYOUTS_PER_PAGE,
+                    Math.min(currentPage, Math.max(1, Math.ceil(visibleRows.length / PAYOUTS_PER_PAGE))) *
+                      PAYOUTS_PER_PAGE
+                  )
+                  .map((r) => (
                   <tr key={r.id} className="hover:bg-surface-container-high/50">
                     <td className="px-6 py-4">
                       <div className="flex flex-wrap items-center gap-2">
@@ -435,6 +446,16 @@ export default function AdminPayoutsPage() {
             </table>
             )}
           </div>
+          <Pagination
+            currentPage={Math.min(
+              currentPage,
+              Math.max(1, Math.ceil(visibleRows.length / PAYOUTS_PER_PAGE))
+            )}
+            totalItems={visibleRows.length}
+            pageSize={PAYOUTS_PER_PAGE}
+            onPageChange={setCurrentPage}
+            className="pt-2"
+          />
       </AdminShell>
 
       <Footer />

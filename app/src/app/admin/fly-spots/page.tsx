@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { FLY_SPOTS } from "@/data/mock-data";
 import { extractGoogleMapEmbedUrl, resolveFlySpotMapEmbed } from "@/lib/maps";
 import { createClient } from "@/lib/supabase/client";
@@ -60,11 +61,14 @@ function makeSlug(name: string): string {
   return `${base || "spot"}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+const SPOTS_PER_PAGE = 12;
+
 export default function AdminFlySpotsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
 
   const [spots, setSpots] = useState<AdminSpotRow[]>(DEMO_SPOTS);
+  const [currentPage, setCurrentPage] = useState(1);
   const [usingLiveData, setUsingLiveData] = useState(false);
 
   // Form state
@@ -668,7 +672,14 @@ export default function AdminFlySpotsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline">
-              {spots.map((s) => (
+              {spots
+                .slice(
+                  (Math.min(currentPage, Math.max(1, Math.ceil(spots.length / SPOTS_PER_PAGE))) - 1) *
+                    SPOTS_PER_PAGE,
+                  Math.min(currentPage, Math.max(1, Math.ceil(spots.length / SPOTS_PER_PAGE))) *
+                    SPOTS_PER_PAGE
+                )
+                .map((s) => (
                 <tr key={s.id} className="hover:bg-surface-container-high/50">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-4">
@@ -751,6 +762,16 @@ export default function AdminFlySpotsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={Math.min(
+            currentPage,
+            Math.max(1, Math.ceil(spots.length / SPOTS_PER_PAGE))
+          )}
+          totalItems={spots.length}
+          pageSize={SPOTS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
       </AdminShell>
 
       <Footer />

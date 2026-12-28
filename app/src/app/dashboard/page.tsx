@@ -20,6 +20,9 @@ import { Footer } from "@/components/layout/footer";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
+import { Pagination } from "@/components/ui/pagination";
+
+const DASHBOARD_PAGE_SIZE = 10;
 
 interface MemberActivityRow {
   id: string;
@@ -46,6 +49,8 @@ export default function MemberDashboardPage() {
   const router = useRouter();
   const { user, profile, loading, signOut } = useAuth();
   const [filter, setFilter] = useState<"all" | "order" | "rental">("all");
+  const [activityPage, setActivityPage] = useState(1);
+  const [eventsPage, setEventsPage] = useState(1);
   const [rigCount, setRigCount] = useState<number | null>(null);
   const [listingCount, setListingCount] = useState<number | null>(null);
   const [activeOrdersCount, setActiveOrdersCount] = useState<number>(0);
@@ -215,6 +220,24 @@ export default function MemberDashboardPage() {
       ? sourceActivity
       : sourceActivity.filter((a) => a.type === filter);
 
+  const safeActivityPage = Math.min(
+    activityPage,
+    Math.max(1, Math.ceil(rows.length / DASHBOARD_PAGE_SIZE))
+  );
+  const paginatedRows = rows.slice(
+    (safeActivityPage - 1) * DASHBOARD_PAGE_SIZE,
+    safeActivityPage * DASHBOARD_PAGE_SIZE
+  );
+
+  const safeEventsPage = Math.min(
+    eventsPage,
+    Math.max(1, Math.ceil(displayedEventRegs.length / DASHBOARD_PAGE_SIZE))
+  );
+  const paginatedEventRegs = displayedEventRegs.slice(
+    (safeEventsPage - 1) * DASHBOARD_PAGE_SIZE,
+    safeEventsPage * DASHBOARD_PAGE_SIZE
+  );
+
   const displayCallsign = profile?.callsign
     ? `@${profile.callsign.toUpperCase()}`
     : "GUEST PILOT";
@@ -361,7 +384,10 @@ export default function MemberDashboardPage() {
                   <button
                     key={f}
                     type="button"
-                    onClick={() => setFilter(f)}
+                    onClick={() => {
+                      setFilter(f);
+                      setActivityPage(1);
+                    }}
                     className={cn(
                       "px-3 py-1 rounded text-xs font-semibold uppercase cursor-pointer",
                       filter === f
@@ -392,7 +418,7 @@ export default function MemberDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline">
-                  {rows.map((r) => (
+                  {paginatedRows.map((r) => (
                     <tr key={r.id}>
                       <td className="py-3 pr-4 font-mono text-xs text-on-surface-muted">
                         <Link
@@ -422,6 +448,13 @@ export default function MemberDashboardPage() {
               </table>
             </div>
             )}
+            <Pagination
+              currentPage={safeActivityPage}
+              totalItems={rows.length}
+              pageSize={DASHBOARD_PAGE_SIZE}
+              onPageChange={setActivityPage}
+              className="pt-3"
+            />
           </section>
 
           {/* Registered Events List */}
@@ -464,7 +497,7 @@ export default function MemberDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline">
-                    {displayedEventRegs.map((reg) => (
+                    {paginatedEventRegs.map((reg) => (
                       <tr key={reg.id}>
                         <td className="py-3 pr-4 font-mono text-xs text-on-surface-muted whitespace-nowrap">
                           {reg.qrCodeRef}
@@ -509,6 +542,13 @@ export default function MemberDashboardPage() {
                 </table>
               </div>
             )}
+            <Pagination
+              currentPage={safeEventsPage}
+              totalItems={displayedEventRegs.length}
+              pageSize={DASHBOARD_PAGE_SIZE}
+              onPageChange={setEventsPage}
+              className="pt-3"
+            />
           </section>
         </div>
       </main>

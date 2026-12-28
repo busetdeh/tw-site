@@ -24,6 +24,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn, formatRupiah } from "@/lib/utils";
@@ -72,6 +73,8 @@ function calcPlatformFee(amount: number, s: PlatformSettings): number {
   );
 }
 
+const ORDERS_PER_PAGE = 15;
+
 export default function AdminOrdersPage() {
   const { profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -90,6 +93,7 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | Order["payment_status"]>("all");
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -667,7 +671,14 @@ export default function AdminOrdersPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-4">
-            {filtered.map((order) => (
+            {filtered
+              .slice(
+                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / ORDERS_PER_PAGE))) - 1) *
+                  ORDERS_PER_PAGE,
+                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / ORDERS_PER_PAGE))) *
+                  ORDERS_PER_PAGE
+              )
+              .map((order) => (
               <div
                 key={order.id}
                 className="rounded-lg bg-surface-container border border-outline p-5 flex flex-col gap-4"
@@ -941,6 +952,16 @@ export default function AdminOrdersPage() {
             ))}
           </div>
         )}
+        <Pagination
+          currentPage={Math.min(
+            currentPage,
+            Math.max(1, Math.ceil(filtered.length / ORDERS_PER_PAGE))
+          )}
+          totalItems={filtered.length}
+          pageSize={ORDERS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
       </AdminShell>
 
       {/* Compact Order Quick-View Modal */}

@@ -20,6 +20,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,8 @@ const STATUS_STYLE: Record<NotificationLogRow["status"], string> = {
   queued: "bg-amber-500/15 border-amber-500/40 text-amber-300",
 };
 
+const LOGS_PER_PAGE = 20;
+
 export default function AdminNotificationsPage() {
   const { profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -59,6 +62,7 @@ export default function AdminNotificationsPage() {
   const [loading, setLoading] = useState(false);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [channelFilter, setChannelFilter] = useState<
     "all" | NotificationLogRow["channel"]
   >("all");
@@ -458,7 +462,14 @@ export default function AdminNotificationsPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {filtered.map((row) => {
+            {filtered
+              .slice(
+                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / LOGS_PER_PAGE))) - 1) *
+                  LOGS_PER_PAGE,
+                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / LOGS_PER_PAGE))) *
+                  LOGS_PER_PAGE
+              )
+              .map((row) => {
               const meta = CHANNEL_META[row.channel] ?? CHANNEL_META.email;
               const ChannelIcon = meta.icon;
               const isExpanded = expandedId === row.id;
@@ -552,6 +563,16 @@ export default function AdminNotificationsPage() {
             })}
           </div>
         )}
+        <Pagination
+          currentPage={Math.min(
+            currentPage,
+            Math.max(1, Math.ceil(filtered.length / LOGS_PER_PAGE))
+          )}
+          totalItems={filtered.length}
+          pageSize={LOGS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
       </AdminShell>
       <Footer />
     </div>

@@ -55,9 +55,11 @@ import type {
   CommunityTag,
 } from "@/types/database";
 import { cn } from "@/lib/utils";
+import { Pagination } from "@/components/ui/pagination";
 
 const MAX_IMAGES = 4;
 const MAX_CHARS = 1000;
+const POSTS_PER_PAGE = 10;
 
 async function uploadCommunityPhoto(
   userId: string,
@@ -91,6 +93,7 @@ export function CommunityFeedClient() {
   const [sortMode, setSortMode] = useState<
     "latest" | "pinned" | "trending" | "most_replied" | "most_liked" | "warning"
   >("latest");
+  const [currentPage, setCurrentPage] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -1716,9 +1719,28 @@ export function CommunityFeedClient() {
           Belum ada thread di topik ini. Jadilah yang pertama berbagi!
         </div>
       ) : (
+        <>
         <div className="flex flex-col gap-4">
-          {filteredPosts.map((post) => renderPost(post))}
+          {filteredPosts
+            .slice(
+              (Math.min(currentPage, Math.max(1, Math.ceil(filteredPosts.length / POSTS_PER_PAGE))) - 1) *
+                POSTS_PER_PAGE,
+              Math.min(currentPage, Math.max(1, Math.ceil(filteredPosts.length / POSTS_PER_PAGE))) *
+                POSTS_PER_PAGE
+            )
+            .map((post) => renderPost(post))}
         </div>
+        <Pagination
+          currentPage={Math.min(
+            currentPage,
+            Math.max(1, Math.ceil(filteredPosts.length / POSTS_PER_PAGE))
+          )}
+          totalItems={filteredPosts.length}
+          pageSize={POSTS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
+        </>
       )}
 
       {/* Admin Moderation Modal */}

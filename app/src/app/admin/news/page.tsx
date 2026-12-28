@@ -16,6 +16,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { DEMO_NEWS_POSTS, type NewsCategory } from "@/data/news";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -99,6 +100,8 @@ function formatDate(iso: string): string {
   });
 }
 
+const NEWS_PER_PAGE = 12;
+
 export default function AdminNewsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -106,6 +109,7 @@ export default function AdminNewsPage() {
   const [posts, setPosts] = useState<AdminNewsRow[]>(INITIAL_DEMO_ROWS);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "published" | "draft" | NewsCategory>("all");
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Form state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -780,7 +784,14 @@ export default function AdminNewsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline">
-              {filtered.map((post) => (
+              {filtered
+                .slice(
+                  (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / NEWS_PER_PAGE))) - 1) *
+                    NEWS_PER_PAGE,
+                  Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / NEWS_PER_PAGE))) *
+                    NEWS_PER_PAGE
+                )
+                .map((post) => (
                 <tr key={post.id} className="hover:bg-surface-container-high/50">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-4">
@@ -878,6 +889,16 @@ export default function AdminNewsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={Math.min(
+            currentPage,
+            Math.max(1, Math.ceil(filtered.length / NEWS_PER_PAGE))
+          )}
+          totalItems={filtered.length}
+          pageSize={NEWS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
       </AdminShell>
 
       <Footer />

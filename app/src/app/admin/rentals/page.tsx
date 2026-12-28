@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import {
   RentalCalendar,
   type RentalCalendarBooking,
@@ -66,6 +67,8 @@ interface PilotOption {
   fullName: string;
 }
 
+const RENTALS_PER_PAGE = 15;
+
 export default function AdminRentalsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -75,6 +78,7 @@ export default function AdminRentalsPage() {
   const [pilots, setPilots] = useState<PilotOption[]>([]);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | "active" | "completed">("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -431,7 +435,14 @@ export default function AdminRentalsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline">
-                {filtered.map((r) => (
+                {filtered
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / RENTALS_PER_PAGE))) - 1) *
+                      RENTALS_PER_PAGE,
+                    Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / RENTALS_PER_PAGE))) *
+                      RENTALS_PER_PAGE
+                  )
+                  .map((r) => (
                   <tr key={r.id} className="hover:bg-surface-container-high/50">
                     <td className="px-6 py-4">
                       <p className="font-title text-title-md text-on-surface">{r.gearName}</p>
@@ -465,6 +476,16 @@ export default function AdminRentalsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={Math.min(
+              currentPage,
+              Math.max(1, Math.ceil(filtered.length / RENTALS_PER_PAGE))
+            )}
+            totalItems={filtered.length}
+            pageSize={RENTALS_PER_PAGE}
+            onPageChange={setCurrentPage}
+            className="pt-2"
+          />
       </AdminShell>
 
       {/* Admin Create Booking Modal */}

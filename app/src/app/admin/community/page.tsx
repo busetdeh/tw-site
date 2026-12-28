@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { AdminShell } from "@/components/admin/admin-sub-nav";
 import { CommunityWordFilter } from "@/components/admin/community-word-filter";
 import { useAuth } from "@/components/auth/auth-context";
@@ -42,6 +43,8 @@ interface AdminPostRow extends CommunityPost {
   author: FeedAuthor;
 }
 
+const MOD_POSTS_PER_PAGE = 15;
+
 export default function AdminCommunityModerationPage() {
   const { user, profile } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -55,6 +58,7 @@ export default function AdminCommunityModerationPage() {
     "all" | CommunityModerationStatus
   >("all");
   const [query, setQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -430,7 +434,14 @@ export default function AdminCommunityModerationPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {filtered.map((row) => (
+            {filtered
+              .slice(
+                (Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / MOD_POSTS_PER_PAGE))) - 1) *
+                  MOD_POSTS_PER_PAGE,
+                Math.min(currentPage, Math.max(1, Math.ceil(filtered.length / MOD_POSTS_PER_PAGE))) *
+                  MOD_POSTS_PER_PAGE
+              )
+              .map((row) => (
               <div
                 key={row.id}
                 className={cn(
@@ -575,6 +586,16 @@ export default function AdminCommunityModerationPage() {
             ))}
           </div>
         )}
+        <Pagination
+          currentPage={Math.min(
+            currentPage,
+            Math.max(1, Math.ceil(filtered.length / MOD_POSTS_PER_PAGE))
+          )}
+          totalItems={filtered.length}
+          pageSize={MOD_POSTS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
         </>
         )}
       </AdminShell>

@@ -13,6 +13,7 @@ import {
 } from "@/components/admin/product-variants-editor";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
+import { Pagination } from "@/components/ui/pagination";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { uploadUserImage } from "@/lib/supabase/storage";
@@ -90,6 +91,8 @@ function makeSlug(name: string): string {
   return `${base || "item"}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+const PRODUCTS_PER_PAGE = 15;
+
 export default function AdminProductsPage() {
   const { user, profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -97,6 +100,7 @@ export default function AdminProductsPage() {
   const [items, setItems] = useState<CatalogItem[]>(DEMO_ITEMS);
   const [usingLiveData, setUsingLiveData] = useState(false);
   const [filter, setFilter] = useState<"all" | CatalogCategory>("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<CatalogCategory>("merch");
@@ -857,7 +861,14 @@ export default function AdminProductsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline">
-                {filteredItems.map((item) => {
+                {filteredItems
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(filteredItems.length / PRODUCTS_PER_PAGE))) - 1) *
+                      PRODUCTS_PER_PAGE,
+                    Math.min(currentPage, Math.max(1, Math.ceil(filteredItems.length / PRODUCTS_PER_PAGE))) *
+                      PRODUCTS_PER_PAGE
+                  )
+                  .map((item) => {
                   const badge = BADGE_MAP[item.category];
                   return (
                     <tr
@@ -933,6 +944,16 @@ export default function AdminProductsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={Math.min(
+              currentPage,
+              Math.max(1, Math.ceil(filteredItems.length / PRODUCTS_PER_PAGE))
+            )}
+            totalItems={filteredItems.length}
+            pageSize={PRODUCTS_PER_PAGE}
+            onPageChange={setCurrentPage}
+            className="pt-2"
+          />
       </AdminShell>
 
       <Footer />

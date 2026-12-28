@@ -5,7 +5,10 @@ import Link from "next/link";
 import Image from "next/image";
 import { Check, Copy, Search, ShoppingBag } from "lucide-react";
 import { cn, formatRupiah } from "@/lib/utils";
+import { Pagination } from "@/components/ui/pagination";
 import type { ListingType } from "@/types/database";
+
+const ITEMS_PER_PAGE = 12;
 
 export interface SellerCatalogProduct {
   id: string;
@@ -45,6 +48,7 @@ export function SellerCatalogClient({
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [conditionFilter, setConditionFilter] = useState<ConditionFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [currentPage, setCurrentPage] = useState(1);
   const [copied, setCopied] = useState(false);
 
   const availableTypes = useMemo(() => {
@@ -80,6 +84,17 @@ export function SellerCatalogClient({
     return sorted;
   }, [items, query, typeFilter, conditionFilter, sortBy]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = useMemo(
+    () =>
+      filtered.slice(
+        (safePage - 1) * ITEMS_PER_PAGE,
+        safePage * ITEMS_PER_PAGE
+      ),
+    [filtered, safePage]
+  );
+
   const handleCopyLink = () => {
     const url =
       typeof window !== "undefined"
@@ -102,7 +117,10 @@ export function SellerCatalogClient({
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder={`Cari produk dari ${displayName}...`}
               className="w-full pl-9 pr-3 py-2 rounded bg-surface-deep border border-outline text-sm text-on-surface placeholder:text-on-surface-muted focus:border-secondary focus:ring-0"
             />
@@ -111,7 +129,10 @@ export function SellerCatalogClient({
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              onChange={(e) => {
+                setSortBy(e.target.value as SortOption);
+                setCurrentPage(1);
+              }}
               aria-label="Urutkan produk"
               className="rounded bg-surface-deep border border-outline text-xs font-semibold uppercase tracking-wider text-on-surface px-3 py-2 focus:border-secondary focus:ring-0"
             >
@@ -141,7 +162,10 @@ export function SellerCatalogClient({
               <button
                 key={t}
                 type="button"
-                onClick={() => setTypeFilter(t)}
+                onClick={() => {
+                  setTypeFilter(t);
+                  setCurrentPage(1);
+                }}
                 className={cn(
                   "px-3 py-1.5 rounded-sm text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors",
                   typeFilter === t
@@ -159,7 +183,10 @@ export function SellerCatalogClient({
               <button
                 key={c}
                 type="button"
-                onClick={() => setConditionFilter(c)}
+                onClick={() => {
+                  setConditionFilter(c);
+                  setCurrentPage(1);
+                }}
                 className={cn(
                   "px-2.5 py-1 rounded-sm text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors",
                   conditionFilter === c
@@ -217,8 +244,9 @@ export function SellerCatalogClient({
           </button>
         </div>
       ) : (
+        <>
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-          {filtered.map((item) => {
+          {paginatedItems.map((item) => {
             const href =
               item.listingType === "rental"
                 ? `/rentals/${item.slug}`
@@ -285,6 +313,14 @@ export function SellerCatalogClient({
             );
           })}
         </div>
+        <Pagination
+          currentPage={safePage}
+          totalItems={filtered.length}
+          pageSize={ITEMS_PER_PAGE}
+          onPageChange={setCurrentPage}
+          className="pt-2"
+        />
+        </>
       )}
     </section>
   );
