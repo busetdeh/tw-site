@@ -106,6 +106,8 @@ export default function AdminProductsPage() {
   const [variants, setVariants] = useState<VariantDraft[]>([]);
   const [removedVariantIds, setRemovedVariantIds] = useState<string[]>([]);
   const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -193,6 +195,16 @@ export default function AdminProductsPage() {
     }
   }, [isAdmin, fetchProducts]);
 
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(imageFile);
+    setImagePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imageFile]);
+
   const resetForm = () => {
     setEditingId(null);
     setTitle("");
@@ -203,6 +215,7 @@ export default function AdminProductsPage() {
     setVariants([]);
     setRemovedVariantIds([]);
     setImageFile(null);
+    setExistingImageUrl(null);
   };
 
   const handleOpenCreate = () => {
@@ -222,6 +235,7 @@ export default function AdminProductsPage() {
     );
     setRemovedVariantIds([]);
     setImageFile(null);
+    setExistingImageUrl(item.image || null);
     nameInputRef.current?.focus();
   };
 
@@ -721,21 +735,51 @@ export default function AdminProductsPage() {
               )}
 
               {isAdmin && (
-                <div className="md:col-span-6 flex flex-wrap items-center gap-3 pt-1">
-                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-strong bg-surface-deep hover:border-secondary text-xs text-on-surface cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>
-                      {imageFile
-                        ? imageFile.name
-                        : "Upload Foto Produk (Auto WebP)"}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-                      className="sr-only"
-                    />
-                  </label>
+                <div className="md:col-span-6 flex flex-wrap items-center gap-4 pt-1">
+                  <div className="flex items-center gap-3">
+                    <div className="relative w-16 h-16 rounded-md overflow-hidden border border-outline bg-surface-deep shrink-0">
+                      <Image
+                        src={
+                          imagePreviewUrl ||
+                          existingImageUrl ||
+                          DEFAULT_IMG[category]
+                        }
+                        alt={title || "Thumbnail produk"}
+                        fill
+                        sizes="64px"
+                        unoptimized={Boolean(
+                          (imagePreviewUrl || existingImageUrl || "").startsWith("http") ||
+                            (imagePreviewUrl || "").startsWith("blob:")
+                        )}
+                        className="object-cover"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-strong bg-surface-deep hover:border-secondary text-xs text-on-surface cursor-pointer w-fit">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>
+                          {imageFile
+                            ? imageFile.name
+                            : editingId
+                              ? "Ganti Foto Produk (Auto WebP)"
+                              : "Upload Foto Produk (Auto WebP)"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
+                          className="sr-only"
+                        />
+                      </label>
+                      <span className="text-[10px] uppercase tracking-wider text-on-surface-muted">
+                        {imagePreviewUrl
+                          ? "Preview foto baru"
+                          : existingImageUrl
+                            ? "Foto saat ini"
+                            : "Foto default kategori"}
+                      </span>
+                    </div>
+                  </div>
                   {category === "rental" && (
                     <label className="inline-flex items-center gap-2 text-xs text-on-surface-muted">
                       <span>Jumlah Unit:</span>

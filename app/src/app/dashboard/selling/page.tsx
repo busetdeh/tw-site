@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -12,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   ShoppingBag,
+  Trash2,
   Upload,
   Wallet,
   X,
@@ -76,6 +78,7 @@ interface SellerListingRow {
   stock: number;
   status: "Live" | "Pending Approval" | "Rejected";
   note?: string | null;
+  image: string;
   variants: VariantDraft[];
 }
 
@@ -126,6 +129,9 @@ export default function SellerHubPage() {
   const [newVariants, setNewVariants] = useState<VariantDraft[]>([]);
   const [removedVariantIds, setRemovedVariantIds] = useState<string[]>([]);
   const [newImage, setNewImage] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
+  const [deletingListingId, setDeletingListingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sellerOrders, setSellerOrders] = useState<SellerOrderRow[]>([]);
@@ -141,6 +147,16 @@ export default function SellerHubPage() {
     const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!newImage) {
+      setImagePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(newImage);
+    setImagePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [newImage]);
 
   const ordersToShip = sellerOrders.filter(
     (ord) => ord.fulfillmentStatus === "to_process"
@@ -215,6 +231,7 @@ export default function SellerHubPage() {
                     ? "Rejected"
                     : "Pending Approval",
               note: p.moderation_note,
+              image: p.images?.[0] || "/images/shop/image_3.png",
               variants: mappedVars,
             };
           }
@@ -401,6 +418,7 @@ export default function SellerHubPage() {
     setNewVariants([]);
     setRemovedVariantIds([]);
     setNewImage(null);
+    setExistingImageUrl(null);
     setErrorMsg(null);
     setModalOpen(true);
   };
@@ -420,8 +438,42 @@ export default function SellerHubPage() {
     );
     setRemovedVariantIds([]);
     setNewImage(null);
+    setExistingImageUrl(l.image || null);
     setErrorMsg(null);
     setModalOpen(true);
+  };
+
+  const handleDeleteListing = async (l: SellerListingRow) => {
+    if (!user || !isSupabaseConfigured()) return;
+    const confirmed = window.confirm(
+      `Hapus produk "${l.title}" beserta semua fotonya?`
+    );
+    if (!confirmed) return;
+
+    setDeletingListingId(l.id);
+    setErrorMsg(null);
+    try {
+      const response = await fetch("/api/products/delete", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ productId: l.id }),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!response.ok) {
+        throw new Error(result?.error || "Gagal menghapus produk.");
+      }
+      setListings((prev) => prev.filter((item) => item.id !== l.id));
+      if (editingListingId === l.id) {
+        setModalOpen(false);
+        setEditingListingId(null);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menghapus produk.");
+    } finally {
+      setDeletingListingId(null);
+    }
   };
 
   const handleSubmitListing = async (e: React.FormEvent) => {
@@ -838,17 +890,31 @@ export default function SellerHubPage() {
                     return (
                     <tr key={l.id}>
                       <td className="py-3 pr-4">
-                        <p className="font-medium text-on-surface">{l.title}</p>
-                        {variantCount > 0 && (
-                          <p className="text-[11px] text-on-surface-muted mt-0.5 tabular-nums">
-                            {variantCount} varian (warna/size)
-                          </p>
-                        )}
-                        {l.note && (
-                          <p className="text-xs text-primary mt-0.5">
-                            Catatan Admin: {l.note}
-                          </p>
-                        )}
+                        <div className="flex items-center gap-3">
+                          <div className="relative w-10 h-10 rounded overflow-hidden border border-outline bg-surface shrink-0">
+                            <Image
+                              src={l.image || "/images/shop/image_3.png"}
+                              alt={l.title}
+                              fill
+                              sizes="40px"
+                              unoptimized={Boolean(l.image?.startsWith("http"))}
+                              className="object-cover"
+                            />
+                          </div>
+                          <div>
+                            <p className="font-medium text-on-surface">{l.title}</p>
+                            {variantCount > 0 && (
+                              <p className="text-[11px] text-on-surface-muted mt-0.5 tabular-nums">
+                                {variantCount} varian (warna/size)
+                              </p>
+                            )}
+                            {l.note && (
+                              <p className="text-xs text-primary mt-0.5">
+                                Catatan Admin: {l.note}
+                              </p>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="py-3 pr-4 text-on-surface-muted">{l.condition}</td>
                       <td className="py-3 pr-4 tabular-nums">{formatRupiah(l.price)}</td>
@@ -866,14 +932,29 @@ export default function SellerHubPage() {
                         </span>
                       </td>
                       <td className="py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditListingModal(l)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-outline-strong hover:border-secondary text-[11px] font-semibold uppercase text-on-surface cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          Edit
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditListingModal(l)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-outline-strong hover:border-secondary text-[11px] font-semibold uppercase text-on-surface cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingListingId === l.id}
+                            onClick={() => handleDeleteListing(l)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-primary/50 hover:bg-primary hover:text-on-primary text-[11px] font-semibold uppercase text-primary cursor-pointer disabled:opacity-50 transition-colors"
+                          >
+                            {deletingListingId === l.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3 h-3" />
+                            )}
+                            Hapus
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );})}
@@ -1124,16 +1205,50 @@ export default function SellerHubPage() {
             />
 
             {user && (
-              <label className="inline-flex items-center gap-2 px-3 py-2 rounded border border-outline bg-surface text-xs text-on-surface-muted hover:text-on-surface cursor-pointer w-fit">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{newImage ? newImage.name : "Upload Foto (Auto WebP)"}</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => setNewImage(e.target.files?.[0] ?? null)}
-                  className="sr-only"
-                />
-              </label>
+              <div className="flex items-center gap-3">
+                <div className="relative w-16 h-16 rounded-md overflow-hidden border border-outline bg-surface shrink-0">
+                  <Image
+                    src={
+                      imagePreviewUrl ||
+                      existingImageUrl ||
+                      "/images/shop/image_3.png"
+                    }
+                    alt={newTitle || "Thumbnail produk"}
+                    fill
+                    sizes="64px"
+                    unoptimized={Boolean(
+                      (imagePreviewUrl || existingImageUrl || "").startsWith("http") ||
+                        (imagePreviewUrl || "").startsWith("blob:")
+                    )}
+                    className="object-cover"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="inline-flex items-center gap-2 px-3 py-2 rounded border border-outline bg-surface text-xs text-on-surface-muted hover:text-on-surface cursor-pointer w-fit">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {newImage
+                        ? newImage.name
+                        : editingListingId
+                          ? "Ganti Foto (Auto WebP)"
+                          : "Upload Foto (Auto WebP)"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => setNewImage(e.target.files?.[0] ?? null)}
+                      className="sr-only"
+                    />
+                  </label>
+                  <span className="text-[10px] uppercase tracking-wider text-on-surface-muted">
+                    {imagePreviewUrl
+                      ? "Preview foto baru"
+                      : existingImageUrl
+                        ? "Foto saat ini"
+                        : "Foto default"}
+                  </span>
+                </div>
+              </div>
             )}
 
             {/* Live Platform Fee Preview */}
@@ -1158,7 +1273,7 @@ export default function SellerHubPage() {
               className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-primary hover:bg-primary-hover disabled:opacity-60 text-on-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              Submit for Approval
+              {editingListingId ? "Simpan Perubahan" : "Submit for Approval"}
             </button>
           </form>
         </div>
