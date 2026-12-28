@@ -240,7 +240,7 @@ export default function MemberDashboardPage() {
             <LayoutDashboard className="w-4 h-4 text-primary" />
             Overview &amp; Orders
           </Link>
-          <Link href="/orders/status/TW-2026-0891" className="flex items-center gap-2.5 px-4 py-2.5 rounded text-sm text-on-surface-muted hover:text-on-surface hover:bg-surface-container">
+          <Link href="/dashboard#purchases" className="flex items-center gap-2.5 px-4 py-2.5 rounded text-sm text-on-surface-muted hover:text-on-surface hover:bg-surface-container">
             <ReceiptText className="w-4 h-4" />
             Order Receipts
           </Link>
@@ -348,7 +348,10 @@ export default function MemberDashboardPage() {
           </section>
 
           {/* Activity Table */}
-          <section className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4">
+          <section
+            id="purchases"
+            className="rounded-md bg-surface-container border border-outline p-5 flex flex-col gap-4 scroll-mt-24"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-headline text-headline-sm uppercase text-on-surface">
                 Purchases &amp; Rentals

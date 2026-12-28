@@ -747,7 +747,7 @@ export default function MemberProfileSettingsPage() {
             </Link>
 
             <Link
-              href="/orders/status/TW-2026-0891"
+              href="/dashboard#purchases"
               className="flex items-center gap-2 px-4 py-2 rounded hover:bg-surface-container-high text-on-surface-muted hover:text-on-surface transition-colors"
             >
               <ReceiptText className="w-4 h-4" />
