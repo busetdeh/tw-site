@@ -9,7 +9,6 @@ import {
   Bell,
   CalendarDays,
   ClipboardCheck,
-  ExternalLink,
   Globe,
   GraduationCap,
   Image as ImageIcon,
@@ -101,7 +100,6 @@ const SIDEBAR_GROUPS: { title: string; items: SidebarItem[]; showControls?: bool
         badgeKey: "moderation",
       },
       { label: "Member Payouts", href: "/admin/payouts", match: "prefix", icon: Banknote },
-      { label: "Live Storefront", href: "/shop", match: "none", icon: ExternalLink },
     ],
   },
   {
