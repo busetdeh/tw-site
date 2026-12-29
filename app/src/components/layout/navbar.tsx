@@ -1,27 +1,46 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu, Search, ShoppingBag, User, X } from "lucide-react";
+import { ChevronDown, Menu, Search, ShoppingBag, User, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { useCart } from "@/components/layout/cart-context";
 
-const NAV_LINKS = [
+const PRIMARY_LINKS = [
   { label: "Community", href: "/community" },
-  { label: "Pilots", href: "/pilots" },
-  { label: "Fly Spots", href: "/fly-spots" },
-  { label: "Gallery", href: "/gallery" },
   { label: "News & Events", href: "/events" },
   { label: "Marketplace", href: "/shop" },
   { label: "Rent Gear", href: "/rentals" },
 ];
 
+const EXPLORE_LINKS = [
+  { label: "Pilots", href: "/pilots" },
+  { label: "Fly Spots", href: "/fly-spots" },
+  { label: "Gallery", href: "/gallery" },
+  { label: "Training & Repair", href: "/repair-booking" },
+];
+
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [exploreOpen, setExploreOpen] = useState(false);
+  const exploreRef = useRef<HTMLDivElement>(null);
   const { openCart, totalCount } = useCart();
   const { user, profile, signOut } = useAuth();
   const callsignLabel = profile?.callsign ? `@${profile.callsign}` : "Member Hub";
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        exploreRef.current &&
+        !exploreRef.current.contains(event.target as Node)
+      ) {
+        setExploreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   return (
     <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur border-b border-outline">
@@ -44,7 +63,50 @@ export function Navbar() {
           aria-label="Primary navigation"
           className="hidden lg:flex items-center gap-6"
         >
-          {NAV_LINKS.map((item) => (
+          <Link
+            href="/community"
+            className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface transition-colors"
+          >
+            Community
+          </Link>
+
+          <div ref={exploreRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setExploreOpen((prev) => !prev)}
+              aria-expanded={exploreOpen}
+              aria-haspopup="menu"
+              className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
+            >
+              <span>Explore</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  exploreOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {exploreOpen && (
+              <div
+                role="menu"
+                className="absolute left-0 top-full mt-3 w-48 rounded-md bg-surface-container border border-outline-strong shadow-xl py-1.5 z-50"
+              >
+                {EXPLORE_LINKS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    role="menuitem"
+                    onClick={() => setExploreOpen(false)}
+                    className="block px-4 py-2 text-xs font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {PRIMARY_LINKS.slice(1).map((item) => (
             <Link
               key={item.label}
               href={item.href}
@@ -122,7 +184,7 @@ export function Navbar() {
 
       {mobileOpen && (
         <div className="lg:hidden border-t border-outline bg-surface-container px-4 py-4 flex flex-col gap-3">
-          {NAV_LINKS.map((item) => (
+          {PRIMARY_LINKS.map((item) => (
             <Link
               key={item.label}
               href={item.href}
@@ -132,20 +194,37 @@ export function Navbar() {
               {item.label}
             </Link>
           ))}
-          <Link
-            href="/dashboard"
-            onClick={() => setMobileOpen(false)}
-            className="text-sm font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface py-1"
-          >
-            Member Hub
-          </Link>
-          <Link
-            href="/admin"
-            onClick={() => setMobileOpen(false)}
-            className="text-sm font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface py-1"
-          >
-            Admin Ops
-          </Link>
+          <div className="border-t border-outline pt-2 flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-primary py-0.5">
+              Explore
+            </span>
+            {EXPLORE_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                className="text-sm font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface py-1 pl-3"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+          <div className="border-t border-outline pt-2 flex flex-col gap-1">
+            <Link
+              href="/dashboard"
+              onClick={() => setMobileOpen(false)}
+              className="text-sm font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface py-1"
+            >
+              Member Hub
+            </Link>
+            <Link
+              href="/admin"
+              onClick={() => setMobileOpen(false)}
+              className="text-sm font-semibold uppercase tracking-wider text-on-surface-muted hover:text-on-surface py-1"
+            >
+              Admin Ops
+            </Link>
+          </div>
           {user ? (
             <button
               type="button"
