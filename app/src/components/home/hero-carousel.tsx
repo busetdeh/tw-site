@@ -122,7 +122,7 @@ export function HeroCarousel({ slides }: { slides?: HeroSlide[] }) {
       </div>
 
       {/* Carousel Controls */}
-      <div className="relative max-w-7xl mx-auto px-4 lg:px-6 pb-6 flex items-center justify-between gap-4">
+      <div className="relative max-w-7xl mx-auto px-4 lg:px-6 py-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2" role="tablist" aria-label="Hero slides">
           {activeSlides.map((slide, index) => (
             <button
