@@ -34,6 +34,7 @@ import type {
   HeroBanner,
   Product,
   Promotion,
+  ServiceProgram,
   SiteSettings,
 } from "@/types/database";
 
@@ -56,6 +57,7 @@ async function loadHomeData() {
       spotsRes,
       bannersRes,
       promotionsRes,
+      servicesRes,
       threadsRes,
       pilotCountRes,
       productCountRes,
@@ -111,6 +113,13 @@ async function loadHomeData() {
         .eq("is_active", true)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false }),
+      supabase
+        .from("service_programs")
+        .select("*")
+        .eq("is_published", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true })
+        .limit(6),
       supabase
         .from("community_posts")
         .select("*")
@@ -187,6 +196,7 @@ async function loadHomeData() {
       spots: (spotsRes.data ?? []) as FlySpot[],
       banners: (bannersRes.data ?? []) as HeroBanner[],
       promotions: (promotionsRes.error ? [] : promotionsRes.data ?? []) as Promotion[],
+      services: (servicesRes.error ? [] : servicesRes.data ?? []) as ServiceProgram[],
       threads: visibleThreads,
       threadAuthors,
       counts: {
@@ -393,6 +403,27 @@ export default async function HomePage() {
           };
         })
       : UPCOMING_EVENTS;
+
+  const serviceCards =
+    live && live.services && live.services.length > 0
+      ? live.services.map((s) => ({
+          id: s.id,
+          badge: s.category === "training" ? "Training / Lesson" : "Repair & Tuning",
+          badgeVariant: s.category === "training" ? ("light" as const) : ("dark" as const),
+          title: s.title,
+          description: s.subtitle || s.description || "Program resmi Throttle Warriors.",
+          meta: `${s.price > 0 ? formatRupiah(s.price) : "Gratis"}${
+            s.duration_label ? ` • ${s.duration_label}` : ""
+          }`,
+          ctaLabel: s.category === "training" ? "Daftar Kelas" : "Booking Repair",
+          ctaVariant: s.category === "training" ? ("primary" as const) : ("outline" as const),
+          href: `/repair-booking?service=${encodeURIComponent(s.slug)}&category=${s.category}`,
+          image:
+            s.image_url ||
+            (s.category === "training" ? "/images/image_1.png" : "/images/repair/image_1.png"),
+          imageAlt: s.title,
+        }))
+      : TRAINING_REPAIR_ITEMS;
 
   const galleryShots =
     live && live.gallery.length > 0
@@ -789,7 +820,7 @@ export default async function HomePage() {
             </div>
 
             <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:px-0">
-              {TRAINING_REPAIR_ITEMS.map((service) => (
+              {serviceCards.map((service) => (
                 <Link
                   key={service.id}
                   href={service.href}
@@ -801,6 +832,7 @@ export default async function HomePage() {
                       alt={service.imageAlt}
                       fill
                       sizes="(max-width: 768px) 100vw, 50vw"
+                      unoptimized={service.image.startsWith("http")}
                       className="object-cover transition-transform duration-300 ease-out group-hover:scale-105"
                     />
                     <span

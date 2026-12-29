@@ -97,6 +97,7 @@ const ECOMMERCE_ITEMS: SidebarItem[] = [
   },
   { label: "Member Payouts", href: "/admin/payouts", match: "prefix", icon: Banknote },
   { label: "Repair Bookings", href: "/admin/repair-bookings", match: "prefix", icon: Wrench },
+  { label: "Training & Repair", href: "/admin/services", match: "prefix", icon: SlidersHorizontal },
   { label: "Payment Settings", href: "/admin/payments", match: "prefix", icon: QrCode },
   { label: "Notification Logs", href: "/admin/notifications", match: "prefix", icon: Mail },
   { label: "Platform Settings", href: "/admin#fee-settings", match: "none", icon: SlidersHorizontal },

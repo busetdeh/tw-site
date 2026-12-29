@@ -1,5 +1,23 @@
 export type UserRole = "member" | "admin";
 export type SellerType = "pilot" | "store";
+export type ServiceCategory = "training" | "repair";
+
+export interface ServiceProgram {
+  id: string;
+  slug: string;
+  category: ServiceCategory;
+  title: string;
+  subtitle: string | null;
+  description: string | null;
+  price: number;
+  duration_label: string | null;
+  location: string | null;
+  image_url: string | null;
+  is_published: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
 export type ListingType = "official_merch" | "sparepart" | "rental";
 export type ItemCondition = "new" | "used";
 export type ModerationStatus = "pending_review" | "approved" | "rejected";
