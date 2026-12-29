@@ -652,6 +652,9 @@ export default function AdminBannersPage() {
                   }}
                 />
               </label>
+              <p className="text-[11px] text-on-surface-muted">
+                Rekomendasi: <strong className="text-on-surface">1920 × 700 px</strong> (landscape lebar, rasio ~16:6) • JPG/PNG/WebP.
+              </p>
 
               <input
                 type="text"

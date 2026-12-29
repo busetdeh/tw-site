@@ -1291,6 +1291,7 @@ export default function SellerHubPage() {
                       : existingImageUrl
                         ? "Foto saat ini"
                         : "Foto default"}
+                    {" • "}Rekomendasi: <strong className="text-on-surface">1000 × 1000 px</strong> (1:1)
                   </span>
                 </div>
               </div>

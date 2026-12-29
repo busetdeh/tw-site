@@ -696,16 +696,21 @@ export default function AdminNewsPage() {
                 <span>Featured</span>
               </label>
               {isAdmin && (
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-strong bg-surface-deep hover:border-secondary text-xs text-on-surface cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{coverFile ? coverFile.name : "Cover WebP"}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
-                    className="sr-only"
-                  />
-                </label>
+                <div className="flex flex-col gap-1">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-strong bg-surface-deep hover:border-secondary text-xs text-on-surface cursor-pointer w-fit">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{coverFile ? coverFile.name : "Cover WebP"}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
+                      className="sr-only"
+                    />
+                  </label>
+                  <span className="text-[11px] text-on-surface-muted">
+                    Rekomendasi: <strong className="text-on-surface">1280 × 720 px</strong> (rasio 16:9 landscape)
+                  </span>
+                </div>
               )}
             </div>
 

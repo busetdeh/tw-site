@@ -392,7 +392,7 @@ export default function AdminPaymentSettingsPage() {
                 />
               </label>
               <p className="text-[11px] text-on-surface-muted max-w-[220px]">
-                Upload disimpan ke Cloudflare R2 (<code className="font-mono">payments/qris</code>).
+                Rekomendasi: <strong className="text-on-surface">800 × 800 px</strong> (1:1, tajam &amp; mudah discan). Upload disimpan ke Cloudflare R2 (<code className="font-mono">payments/qris</code>).
               </p>
             </div>
 

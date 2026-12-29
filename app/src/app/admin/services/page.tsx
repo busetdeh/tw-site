@@ -460,16 +460,21 @@ export default function AdminServicesPage() {
                     className="object-cover"
                   />
                 </div>
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-strong bg-surface-deep hover:border-secondary text-xs text-on-surface cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{imageFile ? imageFile.name : "Upload Foto"}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-                    className="sr-only"
-                  />
-                </label>
+                <div className="flex flex-col gap-1">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-strong bg-surface-deep hover:border-secondary text-xs text-on-surface cursor-pointer w-fit">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{imageFile ? imageFile.name : "Upload Foto"}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
+                      className="sr-only"
+                    />
+                  </label>
+                  <span className="text-[11px] text-on-surface-muted">
+                    Rekomendasi: <strong className="text-on-surface">1200 × 900 px</strong> (rasio 4:3, aman di 16:9 &amp; 1:1)
+                  </span>
+                </div>
               </div>
 
               <label className="inline-flex items-center gap-2 text-xs text-on-surface cursor-pointer">

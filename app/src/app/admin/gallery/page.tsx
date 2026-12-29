@@ -358,6 +358,9 @@ export default function AdminGalleryPage() {
                 onChange={(e) => setUploadFiles(Array.from(e.target.files ?? []))}
               />
             </label>
+            <p className="text-[11px] text-on-surface-muted -mt-1">
+              Rekomendasi: <strong className="text-on-surface">1280 × 960 px</strong> (4:3) atau <strong className="text-on-surface">1280 × 720 px</strong> (16:9) • JPG/PNG/WebP.
+            </p>
             <textarea
               rows={2}
               value={extraUrlsText}

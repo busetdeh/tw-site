@@ -623,7 +623,7 @@ export function EventRegistrationFormsManager({
                 </label>
 
                 {isAdmin && (
-                  <div className="md:col-span-2 flex items-center gap-3">
+                  <div className="md:col-span-2 flex flex-wrap items-center gap-3">
                     <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-outline-strong bg-surface hover:border-secondary text-xs text-on-surface cursor-pointer">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{qrFile ? qrFile.name : existingQrUrl ? "Ganti Gambar QRIS" : "Upload Gambar QRIS (WebP)"}</span>
@@ -634,6 +634,9 @@ export function EventRegistrationFormsManager({
                         className="sr-only"
                       />
                     </label>
+                    <span className="text-[11px] text-on-surface-muted">
+                      Rekomendasi: <strong className="text-on-surface">800 × 800 px</strong> (1:1, jelas &amp; mudah discan)
+                    </span>
                   </div>
                 )}
               </div>

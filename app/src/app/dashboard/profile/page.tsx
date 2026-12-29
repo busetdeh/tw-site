@@ -861,7 +861,7 @@ export default function MemberProfileSettingsPage() {
                       EDIT PROFIL PILOT
                     </h2>
                     <p className="font-body text-body-sm text-on-surface-muted">
-                      Ditampilkan di Squadron Roster &amp; halaman profil publik.
+                      Ditampilkan di Squadron Roster &amp; halaman profil publik. Foto profil rekomendasi: <strong className="text-on-surface">500 × 500 px</strong> (1:1).
                     </p>
                   </div>
                 </div>
@@ -1465,6 +1465,9 @@ export default function MemberProfileSettingsPage() {
                         className="sr-only"
                       />
                     </label>
+                    <span className="text-[11px] text-on-surface-muted">
+                      Rekomendasi: <strong className="text-on-surface">1200 × 800 px</strong> (rasio 3:2 / 16:9 landscape)
+                    </span>
                   </div>
                 </div>
 

@@ -384,6 +384,9 @@ export default function AdminPromotionsPage() {
                     className="sr-only"
                   />
                 </label>
+                <p className="text-[11px] text-on-surface-muted">
+                  Rekomendasi: <strong className="text-on-surface">1200 × 675 px</strong> (rasio 16:9 landscape) • JPG/PNG/WebP.
+                </p>
               </div>
 
               {/* Fields */}

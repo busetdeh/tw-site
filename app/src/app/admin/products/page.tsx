@@ -782,6 +782,7 @@ export default function AdminProductsPage() {
                           : existingImageUrl
                             ? "Foto saat ini"
                             : "Foto default kategori"}
+                        {" • "}Rekomendasi: <strong className="text-on-surface">1000 × 1000 px</strong> (1:1)
                       </span>
                     </div>
                   </div>

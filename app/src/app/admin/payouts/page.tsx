@@ -413,7 +413,10 @@ export default function AdminPayoutsPage() {
                             Lihat
                           </a>
                         )}
-                        <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong hover:border-secondary text-[11px] font-semibold uppercase cursor-pointer">
+                        <label
+                          title="Rekomendasi: min. 800 px, foto/PDF jelas & terbaca"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-outline-strong hover:border-secondary text-[11px] font-semibold uppercase cursor-pointer"
+                        >
                           <Upload className="w-3.5 h-3.5" />
                           <span>{uploadingId === r.id ? "..." : r.proofUrl ? "Ganti Bukti" : "Bukti"}</span>
                           <input
