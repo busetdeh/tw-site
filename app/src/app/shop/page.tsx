@@ -382,7 +382,7 @@ export default function ShopPage() {
 
                 <Link
                   href="/dashboard/selling"
-                  className="inline-flex items-center justify-center gap-1 px-4 py-2 min-h-[40px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface font-label text-label-md uppercase tracking-wider transition-colors"
+                  className="hidden sm:inline-flex items-center justify-center gap-1 px-4 py-2 min-h-[40px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface font-label text-label-md uppercase tracking-wider transition-colors"
                 >
                   <Plus className="w-[18px] h-[18px]" />
                   <span>Sell Your Gear</span>
@@ -649,6 +649,16 @@ export default function ShopPage() {
           />
         </div>
       </main>
+
+      {/* Mobile Floating Sell CTA */}
+      <Link
+        href="/dashboard/selling"
+        aria-label="Sell your gear"
+        className="sm:hidden fixed bottom-5 right-4 z-40 inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-full bg-primary hover:bg-primary-hover text-on-primary shadow-lg font-label text-label-md uppercase tracking-wider transition-colors"
+      >
+        <Plus className="w-4 h-4" />
+        <span>Sell</span>
+      </Link>
 
       <Footer />
     </div>
