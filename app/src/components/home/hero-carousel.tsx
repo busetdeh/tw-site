@@ -97,18 +97,18 @@ export function HeroCarousel({ slides }: { slides?: HeroSlide[] }) {
                       {slide.description}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-4 pt-1">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-4 pt-1">
                       <Link
                         href={slide.primaryCta.href}
                         tabIndex={isActive ? undefined : -1}
-                        className="inline-flex items-center justify-center px-6 py-2.5 min-h-[44px] rounded bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors"
+                        className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-2.5 min-h-[44px] rounded bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold uppercase tracking-wider transition-colors"
                       >
                         {slide.primaryCta.label}
                       </Link>
                       <Link
                         href={slide.secondaryCta.href}
                         tabIndex={isActive ? undefined : -1}
-                        className="inline-flex items-center justify-center px-6 py-2.5 min-h-[44px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-sm font-semibold uppercase tracking-wider transition-colors"
+                        className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-2.5 min-h-[44px] rounded border border-secondary bg-transparent hover:bg-secondary hover:text-on-secondary text-on-surface text-sm font-semibold uppercase tracking-wider transition-colors"
                       >
                         {slide.secondaryCta.label}
                       </Link>
