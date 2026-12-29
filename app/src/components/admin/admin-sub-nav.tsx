@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   ExternalLink,
   Globe,
+  GraduationCap,
   Image as ImageIcon,
   Mail,
   MapPin,
@@ -76,44 +77,67 @@ function playNewOrderChime() {
   }
 }
 
-const ECOMMERCE_ITEMS: SidebarItem[] = [
-  { label: "Overview", href: "/admin", match: "exact", icon: BarChart3 },
-  { label: "Official Inventory", href: "/admin/products", match: "prefix", icon: Package },
+const SIDEBAR_GROUPS: { title: string; items: SidebarItem[]; showControls?: boolean }[] = [
   {
-    label: "All Orders",
-    href: "/admin/orders",
-    match: "prefix",
-    icon: ReceiptText,
-    badgeKey: "orders",
+    title: "Marketplace & Orders",
+    showControls: true,
+    items: [
+      { label: "Overview", href: "/admin", match: "exact", icon: BarChart3 },
+      { label: "Official Inventory", href: "/admin/products", match: "prefix", icon: Package },
+      {
+        label: "All Orders",
+        href: "/admin/orders",
+        match: "prefix",
+        icon: ReceiptText,
+        badgeKey: "orders",
+      },
+      { label: "QR Pickup Scanner", href: "/admin/pickup", match: "prefix", icon: ScanLine },
+      { label: "Streamer Rentals", href: "/admin/rentals", match: "prefix", icon: Video },
+      {
+        label: "Listing Moderation",
+        href: "/admin#ops-workspace",
+        match: "none",
+        icon: ClipboardCheck,
+        badgeKey: "moderation",
+      },
+      { label: "Member Payouts", href: "/admin/payouts", match: "prefix", icon: Banknote },
+      { label: "Live Storefront", href: "/shop", match: "none", icon: ExternalLink },
+    ],
   },
-  { label: "QR Pickup Scanner", href: "/admin/pickup", match: "prefix", icon: ScanLine },
-  { label: "Streamer Rentals", href: "/admin/rentals", match: "prefix", icon: Video },
   {
-    label: "Listing Moderation",
-    href: "/admin#ops-workspace",
-    match: "none",
-    icon: ClipboardCheck,
-    badgeKey: "moderation",
+    title: "Training & Repair",
+    items: [
+      { label: "Training & Repair", href: "/admin/services", match: "prefix", icon: GraduationCap },
+      { label: "Repair Bookings", href: "/admin/repair-bookings", match: "prefix", icon: Wrench },
+    ],
   },
-  { label: "Member Payouts", href: "/admin/payouts", match: "prefix", icon: Banknote },
-  { label: "Repair Bookings", href: "/admin/repair-bookings", match: "prefix", icon: Wrench },
-  { label: "Training & Repair", href: "/admin/services", match: "prefix", icon: SlidersHorizontal },
-  { label: "Payment Settings", href: "/admin/payments", match: "prefix", icon: QrCode },
-  { label: "Notification Logs", href: "/admin/notifications", match: "prefix", icon: Mail },
-  { label: "Platform Settings", href: "/admin#fee-settings", match: "none", icon: SlidersHorizontal },
-  { label: "Live Storefront", href: "/shop", match: "none", icon: ExternalLink },
-];
-
-const CONTENT_ITEMS: SidebarItem[] = [
-  { label: "Hero Banners", href: "/admin/banners", match: "prefix", icon: ImageIcon },
-  { label: "Promotions", href: "/admin/promotions", match: "prefix", icon: Megaphone },
-  { label: "Events", href: "/admin/events", match: "prefix", icon: CalendarDays },
-  { label: "News & Blog", href: "/admin/news", match: "prefix", icon: Newspaper },
-  { label: "Fly Spots", href: "/admin/fly-spots", match: "prefix", icon: MapPin },
-  { label: "Gallery", href: "/admin/gallery", match: "prefix", icon: ImageIcon },
-  { label: "Community Feed", href: "/admin/community", match: "prefix", icon: MessageSquare },
-  { label: "Admin & Pilots", href: "/admin/pilots", match: "prefix", icon: Users },
-  { label: "Site Info & Social", href: "/admin/site-settings", match: "prefix", icon: Globe },
+  {
+    title: "Content & Media",
+    items: [
+      { label: "Hero Banners", href: "/admin/banners", match: "prefix", icon: ImageIcon },
+      { label: "Promotions", href: "/admin/promotions", match: "prefix", icon: Megaphone },
+      { label: "Events", href: "/admin/events", match: "prefix", icon: CalendarDays },
+      { label: "News & Blog", href: "/admin/news", match: "prefix", icon: Newspaper },
+      { label: "Fly Spots", href: "/admin/fly-spots", match: "prefix", icon: MapPin },
+      { label: "Gallery", href: "/admin/gallery", match: "prefix", icon: ImageIcon },
+    ],
+  },
+  {
+    title: "Community & Users",
+    items: [
+      { label: "Community Feed", href: "/admin/community", match: "prefix", icon: MessageSquare },
+      { label: "Admin & Pilots", href: "/admin/pilots", match: "prefix", icon: Users },
+    ],
+  },
+  {
+    title: "Settings",
+    items: [
+      { label: "Payment Settings", href: "/admin/payments", match: "prefix", icon: QrCode },
+      { label: "Notification Logs", href: "/admin/notifications", match: "prefix", icon: Mail },
+      { label: "Platform Settings", href: "/admin#fee-settings", match: "none", icon: SlidersHorizontal },
+      { label: "Site Info & Social", href: "/admin/site-settings", match: "prefix", icon: Globe },
+    ],
+  },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -277,64 +301,55 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex-1 py-8 lg:py-12">
       <div className="max-w-7xl mx-auto px-4 lg:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Admin Sidebar (Split into 2 panels) */}
+        {/* Left Admin Sidebar (Grouped by category) */}
         <aside
           aria-label="Admin navigation"
           className="lg:col-span-3 flex flex-col gap-4 lg:sticky lg:top-24"
         >
-          {/* Panel 1: E-Commerce */}
-          <nav
-            aria-label="E-Commerce management"
-            className="bg-surface-container border border-outline rounded-lg p-4 flex flex-col gap-1"
-          >
-            <div className="px-3 pb-2 mb-1 border-b border-outline flex items-center justify-between gap-2">
-              <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
-                E-Commerce
-              </span>
-              <div className="flex items-center gap-1.5">
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={toggleSound}
-                    title={
-                      soundEnabled
-                        ? "Notifikasi suara order aktif (klik untuk mute)"
-                        : "Notifikasi suara order dimatikan (klik untuk aktifkan)"
-                    }
-                    className={cn(
-                      "inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold uppercase cursor-pointer transition-colors",
-                      soundEnabled
-                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
-                        : "border-outline bg-surface-deep text-on-surface-muted"
-                    )}
-                  >
-                    {soundEnabled ? (
-                      <Volume2 className="w-3 h-3" />
-                    ) : (
-                      <VolumeX className="w-3 h-3" />
-                    )}
-                  </button>
-                )}
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
-                  {isAdmin ? "Admin" : "Preview"}
+          {SIDEBAR_GROUPS.map((group) => (
+            <nav
+              key={group.title}
+              aria-label={group.title}
+              className="bg-surface-container border border-outline rounded-lg p-4 flex flex-col gap-1"
+            >
+              <div className="px-3 pb-2 mb-1 border-b border-outline flex items-center justify-between gap-2">
+                <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
+                  {group.title}
                 </span>
+                {group.showControls && (
+                  <div className="flex items-center gap-1.5">
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={toggleSound}
+                        title={
+                          soundEnabled
+                            ? "Notifikasi suara order aktif (klik untuk mute)"
+                            : "Notifikasi suara order dimatikan (klik untuk aktifkan)"
+                        }
+                        className={cn(
+                          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold uppercase cursor-pointer transition-colors",
+                          soundEnabled
+                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                            : "border-outline bg-surface-deep text-on-surface-muted"
+                        )}
+                      >
+                        {soundEnabled ? (
+                          <Volume2 className="w-3 h-3" />
+                        ) : (
+                          <VolumeX className="w-3 h-3" />
+                        )}
+                      </button>
+                    )}
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">
+                      {isAdmin ? "Admin" : "Preview"}
+                    </span>
+                  </div>
+                )}
               </div>
-            </div>
-            {ECOMMERCE_ITEMS.map(renderSidebarItem)}
-          </nav>
-
-          {/* Panel 2: Web Content Management */}
-          <nav
-            aria-label="Web content management"
-            className="bg-surface-container border border-outline rounded-lg p-4 flex flex-col gap-1"
-          >
-            <div className="px-3 pb-2 mb-1 border-b border-outline flex items-center justify-between gap-2">
-              <span className="font-label text-label-sm uppercase tracking-wider text-on-surface">
-                Web Content Management
-              </span>
-            </div>
-            {CONTENT_ITEMS.map(renderSidebarItem)}
-          </nav>
+              {group.items.map(renderSidebarItem)}
+            </nav>
+          ))}
         </aside>
 
         {/* Main Content Area */}
